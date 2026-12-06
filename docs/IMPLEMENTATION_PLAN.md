@@ -25,20 +25,25 @@ approval).
 - [x] Tests: credit formatting, initials/tints, greeting, WCAG contrast of all tones, PostCard copy/CTAs
 - [x] Checks: tsc ✓, lint ✓, jest 29/29 ✓, expo-doctor 20/20 ✓; booted iPhone 18 Pro (iOS 27) via Expo Go,
       screenshots reviewed and fixes applied
-- [ ] **Open:** licensed photo set — sourcing method needs approval (Unsplash/Pexels API key, or manual download)
+- [x] Photo sourcing decided: user collects manually (see Phase 2)
 
-## Phase 2 — Domain core, seed, store (P0)
-- [ ] `models.ts`, `errors.ts`, `ledger.ts`, `exchanges.ts`, `posts.ts`, `impact.ts` (+ tests listed in ARCHITECTURE §8)
-- [ ] Seed: 5 communities, ~14 members, ~20 posts, past exchanges, consistent ledger, 4–5 threads
-- [ ] Zustand store + AsyncStorage persistence + hydration gate + `resetDemo()`
-- [ ] Seed consistency test (derived balances match intended; no negative balances)
-- Exit: all domain tests pass; seed loads; reset works
+## Phase 2 — Domain core, seed, store (P0) ✅ 2026-12-06
+- [x] Domain (`src/domain`): types, errors, money, state/runCommand (immer, atomic), ledger, terms, proposals,
+      exchanges (transition table incl. dispute/resolve), posts, communities, activity, impact, minimal matching
+- [x] Seed: 5 communities, 14 members, 15 open posts + 10 historical exchanges generated through domain commands,
+      ledger-consistent balances (Jordan: North 3, UMSI 1.5, UMich 2), pending incoming proposal from Priya
+- [x] Zustand store + AsyncStorage persistence, validated hydration, splash gate, `resetDemo()`, `/demo` screen
+- [x] Discover / Community / Profile / CommunitySwitcher read the store; preview content removed
+- [x] Tests: 90 passing (ledger, lifecycle, posts/impact/matching, seed + golden path, store persistence)
+- [x] Checks: tsc ✓, lint ✓, jest 90/90 ✓, expo-doctor 20/20 ✓, iOS simulator regression (screenshots in
+      `docs/screenshots/phase2/`); npm audit documented in ARCHITECTURE §9
+- [ ] **Open:** photo set — user is collecting manually per `docs/ASSET_SHOT_LIST.md`
 
 ## Phase 3 — Discover, posts, community switching (P0)
 - [ ] Discover: greeting, switcher sheet, bell, summary strip, search, filter chips, feed, save/thank
 - [ ] Post detail with type-specific CTAs
 - [ ] Create flow (offer/request, prefs "What would you like in return?", image picker optional) and edit/close/withdraw
-- [ ] Minimal `matching.ts` (2-cycle + credit fallback) for golden-path match cards (+ tests)
+- [ ] Match cards UI on Discover (domain `matching.ts` done in Phase 2)
 - Exit: browse, filter, create, edit, switch community all persist across reload
 
 ## Phase 4 — Proposals, exchanges, wallet (P0)

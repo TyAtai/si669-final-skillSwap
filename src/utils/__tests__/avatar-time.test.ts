@@ -13,7 +13,7 @@ describe('getInitials', () => {
 
 describe('pickTint', () => {
   it('is deterministic and always returns a palette entry', () => {
-    expect(pickTint('Diego Ramirez')).toBe(pickTint('Diego Ramirez'));
+    expect(pickTint('Daniel Ortiz')).toBe(pickTint('Daniel Ortiz'));
     expect(AVATAR_TINTS).toContain(pickTint('anyone'));
   });
 });

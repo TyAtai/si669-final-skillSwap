@@ -92,7 +92,7 @@ export default function DesignSystemScreen() {
       <Section title="Avatars">
         <View style={[styles.wrapRow, { alignItems: 'center' }]}>
           <Avatar name="Sarah Okafor" size={56} verified />
-          <Avatar name="Diego Ramirez" size={44} />
+          <Avatar name="Daniel Ortiz" size={44} />
           <Avatar name="Wei Zhang" size={36} />
           <AvatarStack people={[{ name: 'Amara Lewis' }, { name: 'Tom Becker' }, { name: 'Priya Nair' }, { name: 'Lena Park' }]} />
           <IconButton icon="bell" accessibilityLabel="Notifications" variant="floating" badgeCount={3} />

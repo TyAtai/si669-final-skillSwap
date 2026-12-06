@@ -2,7 +2,7 @@ import { Feather } from '@expo/vector-icons';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import type { PreviewCommunity } from '@/features/preview/previewContent';
+import type { Community } from '@/domain/types';
 import { BottomSheet, Callout, Divider, ListRow, PressableScale, Text } from '@/ui/components';
 import { colors, radius, spacing } from '@/ui/theme';
 
@@ -12,7 +12,7 @@ export function CommunitySwitcher({
   activeId,
   onChange,
 }: {
-  communities: PreviewCommunity[];
+  communities: Community[];
   activeId: string;
   onChange: (id: string) => void;
 }) {
@@ -46,7 +46,7 @@ export function CommunitySwitcher({
                 {i > 0 ? <Divider inset={52} /> : null}
                 <ListRow
                   title={c.name}
-                  subtitle={`${c.area} · ${c.members.toLocaleString()} members`}
+                  subtitle={`${c.area} · ${c.displayMemberCount.toLocaleString()} members`}
                   leadingIcon={c.icon}
                   trailing={
                     c.id === activeId ? <Feather name="check-circle" size={22} color={colors.primary} /> : undefined

@@ -155,11 +155,11 @@ verified)" — never "ID verified". Edit own profile. Report and block members/p
 2. Smart match: Sarah also needs computer help, which Jordan offers → reciprocal swap suggested.
 3. Jordan proposes a direct swap (banana bread ⇄ 45 min laptop help).
 4. Simulated accept → start → both confirm → completed. Wallet unchanged.
-5. Discover: Diego offers bike tune-ups.
-6. No reciprocal edge (Diego wants gardening help; Jordan doesn't offer it) → "use credits" suggestion.
+5. Discover: Daniel offers bike tune-ups.
+6. No reciprocal edge (Daniel wants gardening help; Jordan doesn't offer it) → "use credits" suggestion.
 7. Jordan proposes 1 credit for a 1-hour tune-up.
 8. Accept → wallet shows **1.0 reserved**, available reduced.
-9. Both confirm → reserved transfers to Diego; history shows settlement.
+9. Both confirm → reserved transfers to Daniel; history shows settlement.
 10. Community dashboard: +2 exchanges, +1.75 hours, +1 surplus item, +2 new connections, swap/credit breakdown updated.
 
 ## 7. Non-functional

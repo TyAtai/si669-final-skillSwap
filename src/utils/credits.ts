@@ -1,5 +1,6 @@
-/** 100 minor units = 1 credit. All credit math stays in integers. */
-export const MINOR_PER_CREDIT = 100;
+import { MINOR_PER_CREDIT } from '@/domain/money';
+
+export { MINOR_PER_CREDIT };
 
 export function toMinor(credits: number): number {
   const minor = Math.round(credits * MINOR_PER_CREDIT);

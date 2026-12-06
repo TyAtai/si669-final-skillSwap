@@ -2,21 +2,31 @@ import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { Avatar, Card, CreditAmount, Divider, ListRow, Screen, Tag, Text, useToast } from '@/ui/components';
+import { avatarImages } from '@/data/images';
+import { formatMinor } from '@/domain/format';
+import { useSession, useWallet } from '@/store/selectors';
 import { spacing } from '@/ui/theme';
 
 export default function ProfileScreen() {
   const toast = useToast();
   const soon = (what: string) => toast.show(`${what} is coming in a later build phase.`);
+  const { me, community } = useSession();
+  const wallet = useWallet();
 
   return (
     <Screen>
       <View style={styles.header}>
-        <Avatar name="Jordan Lee" size={84} verified />
+        <Avatar
+          name={me.name}
+          source={me.avatarKey ? avatarImages[me.avatarKey] : undefined}
+          size={84}
+          verified={me.verification === 'demo'}
+        />
         <Text variant="title1" style={{ marginTop: spacing.sm }}>
-          Jordan Lee
+          {me.name}
         </Text>
         <Text variant="callout" color="textSecondary">
-          UMSI student · North Campus
+          {me.area}
         </Text>
         <View style={styles.tags}>
           <Tag label="Community member (demo)" tone="primary" icon="check" />
@@ -25,12 +35,14 @@ export default function ProfileScreen() {
 
       <Card onPress={() => soon('The wallet')} accessibilityLabel="Open wallet" style={{ marginTop: spacing.lg }}>
         <Text variant="eyebrow" color="textSecondary">
-          North Campus Neighbors wallet
+          {community.name} wallet
         </Text>
         <View style={styles.walletRow}>
-          <CreditAmount minor={300} size="lg" />
+          <CreditAmount minor={wallet.available} size="lg" />
           <Text variant="caption" color="textSecondary">
-            Credits stay in this community
+            {wallet.reserved > 0
+              ? `Available · ${formatMinor(wallet.reserved)} reserved until an exchange is confirmed`
+              : 'Credits stay in this community'}
           </Text>
         </View>
       </Card>
@@ -52,12 +64,12 @@ export default function ProfileScreen() {
             subtitle="Reset demo, demo controls"
             leadingIcon="sliders"
             chevron
-            onPress={() => soon('Demo settings')}
+            onPress={() => router.push('/demo')}
           />
         </View>
       </Card>
       <Text variant="caption" color="textTertiary" align="center" style={{ marginTop: spacing.md }}>
-        Design preview · balances are placeholders until the ledger lands in Phase 2
+        Balances are derived from this device’s community ledger · no cash value
       </Text>
     </Screen>
   );
