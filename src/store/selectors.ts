@@ -1,60 +1,65 @@
-/**
- * Read-side hooks. Each selects the single `data` snapshot and derives with `useMemo`, so selectors never
- * return fresh objects to Zustand (which would re-render forever) and every view reads the same source of truth.
- */
 import { useMemo } from 'react';
 
-import { communitiesOf, membersOf } from '@/domain/communities';
-import { deriveImpact } from '@/domain/impact';
-import { getBalance } from '@/domain/ledger';
-import { feedFor } from '@/domain/posts';
-import { unreadCount } from '@/domain/activity';
-import type { AppData, Id } from '@/domain/types';
-import { useNow } from '@/utils/useNow';
+import type { Profile } from '@/domain/types';
 
 import { useAppStore } from './appStore';
+import { opportunities, recommendationsFor, reputations } from './derive';
 
-/** Current app data. Only call below the hydration gate in the root layout, where it is never null. */
-export function useAppData(): AppData {
-  const data = useAppStore((s) => s.data);
-  if (!data) throw new Error('useAppData used before hydration finished');
-  return data;
+export const useData = () => useAppStore((s) => s.data);
+
+export function useMe(): Profile {
+  return useAppStore((s) => s.data.profiles[s.data.currentUserId]!);
 }
 
-export function useSession() {
-  const data = useAppData();
+export function useProfile(id: string | undefined): Profile | undefined {
+  return useAppStore((s) => (id ? s.data.profiles[id] : undefined));
+}
+
+export function useRecommendations(requestId: string | undefined) {
+  const data = useData();
+  return useMemo(() => (requestId ? recommendationsFor(data, requestId) : null), [data, requestId]);
+}
+
+export function useOpportunities() {
+  const data = useData();
+  return useMemo(() => opportunities(data), [data]);
+}
+
+export function useReputations() {
+  const data = useData();
+  return useMemo(() => reputations(data), [data]);
+}
+
+export function useMyRequests() {
+  const data = useData();
+  return useMemo(
+    () =>
+      Object.values(data.requests)
+        .filter((r) => r.ownerId === data.currentUserId && r.status !== 'closed')
+        .sort((a, b) => b.createdAt - a.createdAt),
+    [data],
+  );
+}
+
+export function useConversations() {
+  const data = useData();
   return useMemo(() => {
-    const me = data.users[data.currentUserId]!;
-    const community = data.communities[data.activeCommunityId]!;
-    return { me, community, myCommunities: communitiesOf(data, me.id) };
+    return Object.values(data.conversations)
+      .map((c) => {
+        const msgs = data.messages.filter((m) => m.conversationId === c.id);
+        const last = msgs[msgs.length - 1];
+        const unread = msgs.filter((m) => m.at > c.lastReadAt && m.from !== data.currentUserId).length;
+        return { conversation: c, partner: data.profiles[c.partnerId]!, last, unread };
+      })
+      .sort((a, b) => (b.last?.at ?? b.conversation.updatedAt) - (a.last?.at ?? a.conversation.updatedAt));
   }, [data]);
 }
 
-export function useWallet(communityId?: Id) {
-  const data = useAppData();
-  const id = communityId ?? data.activeCommunityId;
-  return useMemo(() => getBalance(data, id, data.currentUserId), [data, id]);
-}
-
-export function useFeed() {
-  const data = useAppData();
-  return useMemo(() => feedFor(data, data.activeCommunityId, data.currentUserId), [data]);
-}
-
-export function useImpact(communityId?: Id) {
-  const data = useAppData();
-  const id = communityId ?? data.activeCommunityId;
-  const now = useNow();
-  return useMemo(() => deriveImpact(data, id, now), [data, id, now]);
-}
-
-export function useMembers(communityId?: Id) {
-  const data = useAppData();
-  const id = communityId ?? data.activeCommunityId;
-  return useMemo(() => membersOf(data, id), [data, id]);
-}
-
 export function useUnreadCount() {
-  const data = useAppData();
-  return useMemo(() => unreadCount(data, data.currentUserId), [data]);
+  return useConversations().reduce((n, c) => n + c.unread, 0);
+}
+
+export function useSwaps() {
+  const data = useData();
+  return useMemo(() => Object.values(data.swaps).sort((a, b) => b.updatedAt - a.updatedAt), [data]);
 }

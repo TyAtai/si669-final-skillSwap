@@ -1,300 +1,241 @@
 /**
  * SkillSwap domain model. Pure data — no React, no IO.
- * All credit amounts are integer minor units (100 = 1 credit). All timestamps are epoch milliseconds.
+ *
+ * Vocabulary (deliberately distinct):
+ *  - need      something a user currently wants (lives on an ExchangeRequest)
+ *  - offer     something a user currently intends to provide (lives on an ExchangeRequest)
+ *  - skill     something a user is capable of providing (profile; may or may not be offered)
+ *  - resource  something a user possesses and may share (profile)
+ *  - interest  something a user might enjoy or want, but is not actively requesting (profile)
  */
 
-export type Id = string;
-export type Minor = number;
-export type Millis = number;
+export type UserId = string;
 
-/** Shared category vocabulary for skills, needs, and posts. */
-export const CATEGORIES = [
-  'tech-help',
-  'language',
-  'tutoring',
-  'bike-repair',
-  'cooking',
-  'baking',
-  'gardening',
-  'rides',
-  'tools',
-  'photography',
-  'moving-help',
-  'music',
-  'pet-care',
-  'home-repair',
-  'career',
-] as const;
-export type Category = (typeof CATEGORIES)[number];
+export type AreaId = 'north' | 'central' | 'south' | 'downtown' | 'kerrytown' | 'burns_park' | 'ypsilanti';
 
-export type Availability = 'weekday-mornings' | 'weekday-afternoons' | 'weekday-evenings' | 'weekends';
+/** Per-skill willingness. Having a skill never obliges anyone to offer it. */
+export type Willingness = 'available' | 'ask_first' | 'unavailable';
 
-/** Who performed an action. `simulated` = a demo control acting on behalf of a fictional member. */
-export type Actor = { userId: Id; simulated: boolean };
+export type ExchangeFormat = 'in_person' | 'remote' | 'either';
 
-export type User = {
-  id: Id;
+export type TimeSlot = 'weekday_mornings' | 'weekday_afternoons' | 'weekday_evenings' | 'weekends';
+
+export type Capability = {
+  id: string;
+  kind: 'skill' | 'resource';
+  /** Short label, e.g. "Python programming". */
+  label: string;
+  /** Original natural-language description, kept verbatim for matching and display. */
+  description?: string;
+  willingness: Willingness;
+};
+
+export type Interest = {
+  id: string;
+  label: string;
+  description?: string;
+};
+
+export type Profile = {
+  id: UserId;
   name: string;
+  /** Short first name used in explanations. */
+  firstName: string;
   avatarKey?: string;
-  intro: string;
-  area: string;
-  availability: Availability[];
-  /** 'demo' = simulated community verification. Never represents real identity/background checks. */
-  verification: 'demo' | 'none';
-  /** Categories this member can offer. */
-  skills: Category[];
-  /** Categories this member is looking for. */
-  needs: Category[];
-  blockedUserIds: Id[];
-  joinedAt: Millis;
+  /** e.g. "MS Information, 2nd year" */
+  tagline: string;
+  bio: string;
+  area: AreaId;
+  availability: TimeSlot[];
+  preferredFormat: ExchangeFormat;
+  /** Open to swap proposals that involve something other than what they listed. */
+  openToAlternatives: boolean;
+  /** Opted in to being invited from their profile even without an active request. */
+  discoverable: boolean;
+  skills: Capability[];
+  resources: Capability[];
+  interests: Interest[];
+  joinedAt: number;
+  /** Seeded reputation history (completed swaps before the demo began). */
+  seedReputation?: { ratingSum: number; ratingCount: number; completedSwaps: number };
 };
 
-export type Community = {
-  id: Id;
-  name: string;
-  coverKey?: string;
-  description: string;
-  area: string;
-  /** Total members including people not modeled in the demo (fictional, presentation only). */
-  displayMemberCount: number;
-  icon: 'book-open' | 'monitor' | 'home' | 'map' | 'feather';
+export type RequestStatus = 'active' | 'paused' | 'closed';
+
+export type ExchangeRequest = {
+  id: string;
+  ownerId: UserId;
+  /** What the owner needs, in their own words. */
+  need: string;
+  /** What the owner can offer in return (first entry is the primary offer). */
+  offers: string[];
+  details?: string;
+  format: ExchangeFormat;
+  timing?: string;
+  /** Open to alternative offers that involve the owner's other profile skills. */
+  openToAlternatives: boolean;
+  status: RequestStatus;
+  createdAt: number;
+  updatedAt: number;
 };
 
-export type Membership = {
-  /** `${communityId}:${userId}` */
-  id: Id;
-  communityId: Id;
-  userId: Id;
-  role: 'member' | 'organizer';
-  status: 'active' | 'left';
-  joinedAt: Millis;
-  leftAt?: Millis;
-};
+// ---------------------------------------------------------------------------------------------
+// Messaging, proposals and swaps
+// ---------------------------------------------------------------------------------------------
 
-export type PostKind = 'offer' | 'request';
-export type PostStatus = 'open' | 'closed' | 'withdrawn';
-
-/** What the author would like (offer) or can give (request) in return. Friendly, never a price. */
-export type ExchangePrefs = {
-  gift: boolean;
-  swap: { enabled: boolean; wants?: string };
-  credits: { enabled: boolean; suggested?: Minor };
-  open: boolean;
-};
-
-export type Post = {
-  id: Id;
-  kind: PostKind;
-  authorId: Id;
-  communityId: Id;
-  title: string;
-  body: string;
-  category: Category;
-  imageKey?: string;
-  area: string;
-  availability?: string;
-  deadline?: Millis;
-  /** Estimated duration for time-based services. */
-  durationMin?: number;
-  /** Remaining quantity for goods (e.g. slices of bread). Undefined = not a countable resource. */
-  quantity?: number;
-  prefs: ExchangePrefs;
-  status: PostStatus;
-  createdAt: Millis;
-  updatedAt: Millis;
-  savedBy: Id[];
-  thanksBy: Id[];
-};
-
-export type ExchangeMethod = 'gift' | 'swap' | 'credit';
-
-export type Obligation = {
-  fromUserId: Id;
-  kind: 'service' | 'goods' | 'credits';
-  description: string;
-  /** Service duration actually agreed — the only source for "hours shared". */
-  durationMin?: number;
-  quantity?: number;
-  /** Goods obligations may draw down a post's quantity on completion. */
-  postId?: Id;
-  amount?: Minor;
-};
-
-export type Terms = {
-  method: ExchangeMethod;
-  obligations: Obligation[];
-  meeting: { when: string; area: string };
-  note?: string;
-};
-
-export type ProposalStatus = 'pending' | 'countered' | 'accepted' | 'declined' | 'withdrawn';
-
-export type ProposalRevision = { terms: Terms; byUserId: Id; at: Millis; simulated: boolean };
-
-export type Proposal = {
-  id: Id;
-  postId: Id;
-  communityId: Id;
-  fromUserId: Id;
-  toUserId: Id;
-  revisions: ProposalRevision[];
-  status: ProposalStatus;
-  /** The participant whose turn it is to accept, counter, or decline. */
-  awaitingUserId: Id;
-  exchangeId?: Id;
-  conversationId: Id;
-  createdAt: Millis;
-  updatedAt: Millis;
-};
-
-export type ExchangeStatus =
-  | 'scheduled'
-  | 'in_progress'
-  | 'awaiting_confirmation'
-  | 'completed'
-  | 'cancelled'
-  | 'disputed';
-
-export type ExchangeEventType =
-  | 'accepted'
-  | 'started'
-  | 'confirmed'
-  | 'completed'
-  | 'cancelled'
-  | 'disputed'
-  | 'dispute_resolved';
-
-export type ExchangeEvent = { type: ExchangeEventType; byUserId: Id; at: Millis; simulated: boolean; note?: string };
-
-export type Exchange = {
-  id: Id;
-  proposalId: Id;
-  postId: Id;
-  communityId: Id;
-  participantIds: [Id, Id];
-  /** Immutable snapshot of the accepted terms. Later post/proposal edits never change it. */
-  terms: Terms;
-  status: ExchangeStatus;
-  confirmations: Record<Id, Millis>;
-  holdTxId?: Id;
-  dispute?: { byUserId: Id; reason: string; at: Millis; reportId: Id };
-  events: ExchangeEvent[];
-  conversationId: Id;
-  createdAt: Millis;
-  completedAt?: Millis;
-};
-
-export type WalletTxType = 'starter_grant' | 'hold' | 'release' | 'transfer_out' | 'transfer_in';
-
-export type WalletTx = {
-  id: Id;
-  communityId: Id;
-  userId: Id;
-  type: WalletTxType;
-  /** Always a positive safe integer; direction is implied by `type`. */
-  amount: Minor;
-  exchangeId?: Id;
-  counterpartyId?: Id;
-  at: Millis;
-  memo: string;
+export type Message = {
+  id: string;
+  conversationId: string;
+  /** Author user id, or 'system' for lifecycle notes. */
+  from: UserId | 'system';
+  text: string;
+  at: number;
+  /** Attached swap (proposal card) when the message announces a proposal or new version. */
+  swapId?: string;
+  /** True when the message was produced by the scripted demo counterpart. */
+  simulated?: boolean;
 };
 
 export type Conversation = {
-  id: Id;
-  communityId: Id;
-  participantIds: Id[];
-  postId?: Id;
-  proposalId?: Id;
-  exchangeId?: Id;
-  createdAt: Millis;
-  updatedAt: Millis;
+  id: string;
+  /** The other participant (the current user is always the other side in this prototype). */
+  partnerId: UserId;
+  /** Request that led to the conversation, if any. The request is not an agreement. */
+  requestId?: string;
+  /** Match classification at the time the conversation started (context only). */
+  origin?: { classification: MatchClassification; requestId: string };
+  createdAt: number;
+  updatedAt: number;
+  lastReadAt: number;
 };
 
-export type Message = {
-  id: Id;
-  conversationId: Id;
-  /** `null` author = system event message (e.g. "Proposal accepted"). */
-  authorId: Id | null;
-  simulated: boolean;
-  body: string;
-  at: Millis;
+export type SwapTerms = {
+  /** What the current user (proposer side A) provides. */
+  userGives: string;
+  /** What the partner provides. */
+  partnerGives: string;
+  details?: string;
+  format: ExchangeFormat;
+  location?: string;
+  timing?: string;
 };
 
-export type NotificationType =
-  | 'proposal_received'
-  | 'proposal_countered'
-  | 'proposal_accepted'
-  | 'proposal_declined'
-  | 'exchange_started'
-  | 'exchange_confirmed'
-  | 'exchange_completed'
-  | 'exchange_cancelled'
-  | 'exchange_disputed'
-  | 'message'
-  | 'thanks'
-  | 'welcome'
-  | 'starter_credits';
+export type SwapStatus = 'proposed' | 'active' | 'completed' | 'declined' | 'cancelled';
 
-export type Notification = {
-  id: Id;
-  userId: Id;
-  type: NotificationType;
-  refId?: Id;
-  text: string;
-  at: Millis;
-  readAt?: Millis;
+export type Swap = {
+  id: string;
+  conversationId: string;
+  partnerId: UserId;
+  requestId?: string;
+  /** Increments whenever terms change; acceptance is tied to a specific version. */
+  version: number;
+  terms: SwapTerms;
+  /** Version each side accepted (undefined = has not accepted the current terms). */
+  acceptedVersion: { user?: number; partner?: number };
+  completionConfirmed: { user: boolean; partner: boolean };
+  status: SwapStatus;
+  createdAt: number;
+  updatedAt: number;
+  acceptedAt?: number;
+  completedAt?: number;
+  history: { at: number; label: string }[];
 };
 
-export type Review = { id: Id; exchangeId: Id; fromUserId: Id; toUserId: Id; note: string; at: Millis };
-
-export type Report = {
-  id: Id;
-  reporterId: Id;
-  target: { type: 'user' | 'post' | 'exchange'; id: Id };
-  reason: string;
-  at: Millis;
-  status: 'open' | 'resolved';
+export type Review = {
+  id: string;
+  swapId: string;
+  authorId: UserId;
+  subjectId: UserId;
+  rating: number; // 1–5
+  reliability: number; // 1–5
+  communication: number; // 1–5
+  completedAsAgreed: boolean;
+  comment?: string;
+  at: number;
 };
 
-/**
- * Fictional historical activity that predates the demo records. Combined with recorded exchanges by
- * `deriveImpact`. Labeled as illustrative in the UI.
- */
-export type ImpactBaseline = {
-  communityId: Id;
-  exchanges: number;
-  minutesShared: number;
-  surplusItems: number;
-  byMethod: Record<ExchangeMethod, number>;
-  /** Historical pairs between modeled members ("a|b", sorted) — deduped against new exchanges. */
-  connectionPairs: string[];
-  /** Historical connections involving members not modeled in the demo (cannot collide). */
-  anonymousConnections: number;
-  /** Recently active members not modeled in the demo. */
-  anonymousActiveParticipants: number;
+// ---------------------------------------------------------------------------------------------
+// Recommendation output
+// ---------------------------------------------------------------------------------------------
+
+export type MatchClassification = 'direct' | 'alternative' | 'partial' | 'exploratory';
+
+export type EvidenceSource =
+  | 'request_offer' // listed as an offer on an active request
+  | 'request_need' // listed as a need on an active request
+  | 'profile_skill' // a skill/resource on the profile (not currently offered)
+  | 'interest'; // an expressed interest (weaker than a need)
+
+export type Evidence = {
+  direction: 'forward' | 'reverse';
+  /** Where the candidate-side text came from. */
+  candidateSource: EvidenceSource;
+  candidateText: string;
+  /** Where the current-user-side text came from. */
+  userSource: EvidenceSource;
+  userText: string;
+  /** Concept recognised on each side (null = lexical similarity only). */
+  candidateConcept: string | null;
+  userConcept: string | null;
+  similarity: number;
+  /** Source-weighted strength used for scoring. */
+  strength: number;
+  willingness: Willingness;
+  /** True when the evidence depends on an ask-first skill or an inferred interest. */
+  tentative: boolean;
 };
 
-export const SCHEMA_VERSION = 1;
+export type ReverseStatus =
+  | { kind: 'confirmed'; basis: 'explicit_offer' | 'profile_skill'; score: number }
+  | { kind: 'inferred'; basis: 'interest'; score: number }
+  /** The candidate has stated needs, and none matches anything the user can offer. */
+  | { kind: 'incompatible' }
+  /** The candidate has not stated needs or interests we can evaluate. */
+  | { kind: 'unknown' };
 
-/** The complete persisted application state. Normalized: one source of truth per entity. */
-export type AppData = {
-  schemaVersion: typeof SCHEMA_VERSION;
-  /** Monotonic counter for deterministic runtime ids. */
-  seq: number;
-  seededAt: Millis;
-  currentUserId: Id;
-  activeCommunityId: Id;
-  users: Record<Id, User>;
-  communities: Record<Id, Community>;
-  memberships: Record<Id, Membership>;
-  posts: Record<Id, Post>;
-  proposals: Record<Id, Proposal>;
-  exchanges: Record<Id, Exchange>;
-  ledger: WalletTx[];
-  conversations: Record<Id, Conversation>;
-  messages: Record<Id, Message>;
-  notifications: Record<Id, Notification>;
-  reviews: Record<Id, Review>;
-  reports: Record<Id, Report>;
-  impactBaselines: Record<Id, ImpactBaseline>;
+export type SecondaryFactors = {
+  personalization: number;
+  proximity: number;
+  availability: number;
+  reputation: number;
+};
+
+export type Recommendation = {
+  candidateId: UserId;
+  requestId: string;
+  classification: MatchClassification;
+  forward: number;
+  reverse: ReverseStatus;
+  /** Harmonic mean of F and R when both directional scores are known, otherwise null. */
+  reciprocal: number | null;
+  core: number;
+  secondary: SecondaryFactors;
+  score: number;
+  rank: number;
+  evidence: Evidence[];
+  /** Profile skills of the current user that could be offered instead (never unavailable ones). */
+  suggestedAlternativeOffers: { label: string; willingness: Willingness; forNeed: string }[];
+  proximityLabel: string;
+  availabilityLabel: string;
+  explanations: string[];
+};
+
+export type ExcludedCandidate = {
+  candidateId: UserId;
+  reason:
+    | 'self'
+    | 'blocked'
+    | 'dismissed'
+    | 'not_discoverable'
+    | 'format_incompatible'
+    | 'cannot_meet_need'
+    | 'skill_unavailable'
+    | 'no_reciprocal_opportunity';
+  detail: string;
+  bestForward?: number;
+};
+
+export type RecommendationRun = {
+  results: Recommendation[];
+  excluded: ExcludedCandidate[];
 };

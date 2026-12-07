@@ -1,178 +1,231 @@
-import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
 
-import { avatarImages, postImages } from '@/data/images';
-import { CommunitySwitcher } from '@/features/community/CommunitySwitcher';
-import { PostCard } from '@/features/posts/PostCard';
-import { prefChips } from '@/features/posts/postView';
-import { useActions } from '@/store/appStore';
-import { useAppData, useFeed, useImpact, useMembers, useSession, useUnreadCount } from '@/store/selectors';
-import {
-  AvatarStack,
-  Card,
-  EmptyState,
-  FilterChip,
-  IconButton,
-  Screen,
-  SearchField,
-  Text,
-  useToast,
-} from '@/ui/components';
-import { layout, spacing } from '@/ui/theme';
-import { getGreeting, timeAgo } from '@/utils/time';
-import { useNow } from '@/utils/useNow';
+import { AREAS } from '@/domain/location';
+import type { ExchangeRequest } from '@/domain/types';
+import { PersonAvatar } from '@/features/common';
+import { MatchCard } from '@/features/MatchCard';
+import { useAppStore } from '@/store/appStore';
+import { useData, useMe, useMyRequests, useOpportunities, useRecommendations, useReputations } from '@/store/selectors';
+import { AvatarStack, Card, IconButton, PressableScale, Screen, SectionHeader, Text } from '@/ui/components';
+import { colors, radius, spacing } from '@/ui/theme';
+import { avatarImages } from '@/data/images';
+import { getGreeting } from '@/utils/time';
 
-type Filter = 'forYou' | 'offers' | 'requests' | 'nearby';
-const FILTERS: { key: Filter; label: string }[] = [
-  { key: 'forYou', label: 'For You' },
-  { key: 'offers', label: 'Offers' },
-  { key: 'requests', label: 'Requests' },
-  { key: 'nearby', label: 'Nearby' },
-];
-
-export default function DiscoverScreen() {
-  const toast = useToast();
-  const actions = useActions();
-  const data = useAppData();
-  const { me, community, myCommunities } = useSession();
-  const feed = useFeed();
-  const impact = useImpact();
-  const members = useMembers();
-  const unread = useUnreadCount();
-  const [filter, setFilter] = useState<Filter>('forYou');
-  const [query, setQuery] = useState('');
-  const now = useNow();
-
-  const posts = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return feed.filter((p) => {
-      if (p.authorId === me.id) return false;
-      if (filter === 'offers' && p.kind !== 'offer') return false;
-      if (filter === 'requests' && p.kind !== 'request') return false;
-      const author = data.users[p.authorId]?.name ?? '';
-      return !q || `${p.title} ${p.body} ${author}`.toLowerCase().includes(q);
-    });
-  }, [feed, filter, query, data.users, me.id]);
-
-  const neighbors = useMemo(
-    () => members.filter((u) => u.id !== me.id).slice(0, 4).map((u) => ({ name: u.name, source: u.avatarKey ? avatarImages[u.avatarKey] : undefined })),
-    [members, me.id],
-  );
-
-  const switchCommunity = (id: string) => {
-    const r = actions.setActiveCommunity(id);
-    if (!r.ok) toast.show(r.error.message, 'error');
-  };
-
-  const comingSoon = (what: string) => toast.show(`${what} is coming in the next build phase.`, 'info');
+export default function HomeScreen() {
+  const me = useMe();
+  const requests = useMyRequests();
+  const latest = requests[0];
 
   return (
-    <Screen padded={false} bottomInset={spacing.xxl}>
-      <View style={styles.gutter}>
-        <View style={styles.topRow}>
-          <View style={{ flex: 1, gap: spacing.xs }}>
-            <Text variant="callout" color="textSecondary">
-              {getGreeting(new Date(now).getHours())}, {me.name.split(' ')[0]} 👋
-            </Text>
-            <CommunitySwitcher communities={myCommunities} activeId={community.id} onChange={switchCommunity} />
-          </View>
-          <IconButton
-            icon="bell"
-            accessibilityLabel="Notifications"
-            variant="floating"
-            badgeCount={unread}
-            onPress={() => comingSoon('Notifications')}
-          />
-        </View>
-
-        <Text variant="title1" style={styles.headline}>
-          Share what you have.{'\n'}Find what you need.
-        </Text>
-
-        <Card variant="muted" style={styles.summary}>
-          <AvatarStack people={neighbors} size={32} />
-          <Text variant="callout" style={{ flex: 1 }}>
-            <Text variant="calloutStrong">{impact.completedExchanges.toLocaleString()} exchanges</Text> shared in {community.name}
+    <Screen>
+      <View style={styles.header}>
+        <View style={{ flex: 1 }}>
+          <Text variant="callout" color="textSecondary">
+            {getGreeting(new Date().getHours())}
           </Text>
-        </Card>
-
-        <SearchField placeholder="Search skills, items, neighbors" value={query} onChangeText={setQuery} />
+          <Text variant="title1">{me.firstName}</Text>
+        </View>
+        <PressableScale onPress={() => router.navigate('/profile')} accessibilityRole="button" accessibilityLabel="Your profile">
+          <PersonAvatar person={me} size={44} />
+        </PressableScale>
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filters}
-        style={{ flexGrow: 0 }}
+      <PressableScale
+        onPress={() => router.push('/request/new')}
+        accessibilityRole="button"
+        accessibilityLabel="Create a request. What do you need help with?"
+        style={styles.ask}
       >
-        {FILTERS.map((f) => (
-          <FilterChip key={f.key} label={f.label} selected={filter === f.key} onPress={() => setFilter(f.key)} />
-        ))}
-      </ScrollView>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text variant="title3" style={{ color: colors.onPrimary }}>
+            What do you need help with?
+          </Text>
+          <Text variant="callout" style={{ color: 'rgba(255,255,255,0.85)' }}>
+            Tell us what you need and what you can offer. We’ll find people who fit both sides.
+          </Text>
+        </View>
+        <View style={styles.askIcon}>
+          <Feather name="plus" size={24} color={colors.primary} />
+        </View>
+      </PressableScale>
 
-      <View style={[styles.gutter, { gap: spacing.md }]}>
-        {posts.length === 0 ? (
-          <EmptyState
-            icon="search"
-            title="Nothing matches yet"
-            message="Try a different word, or ask your neighbors — someone might have exactly what you need."
-            actionLabel="Clear search"
-            onAction={() => {
-              setQuery('');
-              setFilter('forYou');
-            }}
-          />
-        ) : (
-          posts.map((p) => {
-            const author = data.users[p.authorId]!;
-            const first = author.name.split(' ')[0];
-            return (
-              <PostCard
-                key={p.id}
-                kind={p.kind}
-                author={{
-                  name: author.name,
-                  avatar: author.avatarKey ? avatarImages[author.avatarKey] : undefined,
-                  verified: author.verification === 'demo',
-                }}
-                communityName={community.name}
-                title={p.title}
-                body={p.body}
-                timeAgo={timeAgo(p.createdAt, now)}
-                availability={p.availability}
-                area={p.area}
-                prefs={prefChips(p.prefs)}
-                image={p.imageKey ? postImages[p.imageKey] : undefined}
-                saved={p.savedBy.includes(me.id)}
-                thanksCount={p.thanksBy.length}
-                onPress={() => comingSoon('Post details')}
-                onPrimaryAction={() => comingSoon('Proposals')}
-                onMessage={() => comingSoon('Messaging')}
-                onToggleSave={() => {
-                  const r = actions.toggleSave(p.id);
-                  if (!r.ok) toast.show(r.error.message, 'error');
-                }}
-                onThank={() => {
-                  const r = actions.thankPost(p.id);
-                  if (r.ok) toast.show(`You thanked ${first} 💚`, 'success');
-                  else if (r.error.code !== 'ALREADY_DONE') toast.show(r.error.message, 'error');
-                }}
-              />
-            );
-          })
-        )}
-        <Text variant="caption" color="textTertiary" align="center">
-          Fictional demo neighbors · stored on this device
-        </Text>
-      </View>
+      <LearningBanner />
+
+      {requests.length > 0 ? (
+        <View style={styles.section}>
+          <SectionHeader title="Your requests" />
+          <View style={{ gap: spacing.sm }}>
+            {requests.map((r) => (
+              <RequestRow key={r.id} request={r} />
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {latest ? <TopMatches request={latest} /> : null}
+
+      <SkillsInDemand />
+
+      <Text variant="caption" color="textTertiary" align="center" style={{ marginTop: spacing.xl }}>
+        {AREAS[me.area].label} · Ann Arbor
+      </Text>
     </Screen>
   );
 }
 
+function RequestRow({ request }: { request: ExchangeRequest }) {
+  const run = useRecommendations(request.id);
+  const data = useData();
+  const results = run?.results ?? [];
+  return (
+    <Card onPress={() => router.push({ pathname: '/request/[id]', params: { id: request.id } })} style={{ gap: spacing.sm }}>
+      <View style={{ gap: 2 }}>
+        <Text variant="caption" color="textSecondary">
+          You need
+        </Text>
+        <Text variant="bodyStrong" numberOfLines={2}>
+          {request.need}
+        </Text>
+      </View>
+      <Text variant="callout" color="textSecondary" numberOfLines={1}>
+        In return: {request.offers.join(', ')}
+      </Text>
+      <View style={styles.requestFooter}>
+        {results.length > 0 ? (
+          <AvatarStack
+            size={28}
+            people={results.slice(0, 4).map((r) => {
+              const p = data.profiles[r.candidateId]!;
+              return { name: p.name, source: p.avatarKey ? avatarImages[p.avatarKey] : undefined };
+            })}
+          />
+        ) : null}
+        <Text variant="calloutStrong" color="primary" style={{ flex: 1 }}>
+          {results.length === 0 ? 'No matches yet' : `${results.length} ${results.length === 1 ? 'match' : 'matches'}`}
+        </Text>
+        <Feather name="chevron-right" size={20} color={colors.textTertiary} />
+      </View>
+    </Card>
+  );
+}
+
+function TopMatches({ request }: { request: ExchangeRequest }) {
+  const run = useRecommendations(request.id);
+  const data = useData();
+  const reps = useReputations();
+  const top = (run?.results ?? []).slice(0, 2);
+  if (top.length === 0) return null;
+  return (
+    <View style={styles.section}>
+      <SectionHeader
+        title="Recommended partners"
+        actionLabel="See all"
+        onAction={() => router.push({ pathname: '/request/[id]', params: { id: request.id } })}
+      />
+      <Text variant="callout" color="textSecondary" style={{ marginBottom: spacing.sm }} numberOfLines={1}>
+        For “{request.need}”
+      </Text>
+      <View style={{ gap: spacing.sm }}>
+        {top.map((rec) => (
+          <MatchCard
+            key={rec.candidateId}
+            rec={rec}
+            person={data.profiles[rec.candidateId]!}
+            rep={reps[rec.candidateId]}
+            onPress={() => router.push({ pathname: '/match/[requestId]/[userId]', params: { requestId: request.id, userId: rec.candidateId } })}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function SkillsInDemand() {
+  const opps = useOpportunities().slice(0, 4);
+  const data = useData();
+  const learned = useAppStore((s) => s.data.lastLearning);
+  if (opps.length === 0) return null;
+  return (
+    <View style={styles.section}>
+      <SectionHeader title="People who could use your skills" />
+      <Text variant="callout" color="textSecondary" style={{ marginBottom: spacing.sm }}>
+        Open requests your profile could help with{learned ? ', ranked with what you’ve enjoyed lately' : ''}.
+      </Text>
+      <Card padded={false}>
+        {opps.map((o, i) => {
+          const p = data.profiles[o.candidateId]!;
+          return (
+            <PressableScale
+              key={o.requestId}
+              onPress={() => router.push({ pathname: '/user/[id]', params: { id: p.id } })}
+              accessibilityRole="button"
+              accessibilityLabel={`${p.name} needs ${o.need}`}
+              style={[styles.oppRow, i > 0 && styles.oppDivider]}
+              pressedStyle={{ transform: [] }}
+            >
+              <PersonAvatar person={p} size={44} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text variant="bodyStrong">{p.firstName}</Text>
+                <Text variant="callout" numberOfLines={2}>
+                  {o.need}
+                </Text>
+                <Text variant="caption" color="textSecondary">
+                  Your {o.yourSkill.toLowerCase()}
+                  {o.willingness === 'ask_first' ? ' (ask first)' : ''} · {o.proximityLabel}
+                </Text>
+              </View>
+            </PressableScale>
+          );
+        })}
+      </Card>
+    </View>
+  );
+}
+
+function LearningBanner() {
+  const learning = useAppStore((s) => s.data.lastLearning);
+  const clear = useAppStore((s) => s.clearLearning);
+  const data = useData();
+  if (!learning) return null;
+  const partner = data.profiles[learning.partnerId];
+  const top = learning.preferenceChanges.slice(0, 2);
+  const moved = learning.rankChanges.filter((r) => r.after < r.before).sort((a, b) => a.after - b.after)[0];
+  return (
+    <Card variant="outlined" style={styles.learning}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
+        <View style={styles.learningIcon}>
+          <Feather name="trending-up" size={18} color={colors.primary} />
+        </View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text variant="bodyStrong">Updated from your swap with {partner?.firstName}</Text>
+          <Text variant="callout" color="textSecondary">
+            {top.map((t) => t.label).join(' and ')} now count a little more when we rank suggestions.
+            {moved ? ` ${data.profiles[moved.candidateId]?.firstName} moved from #${moved.before} to #${moved.after} below.` : ''}
+          </Text>
+        </View>
+        <IconButton icon="x" accessibilityLabel="Dismiss" onPress={clear} color={colors.textSecondary} style={{ marginTop: -10, marginRight: -10 }} />
+      </View>
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
-  gutter: { paddingHorizontal: layout.screenGutter },
-  topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingTop: spacing.sm },
-  headline: { marginTop: spacing.lg, marginBottom: spacing.md },
-  summary: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
-  filters: { gap: spacing.xs, paddingHorizontal: layout.screenGutter, paddingVertical: spacing.md },
+  header: { flexDirection: 'row', alignItems: 'center', paddingTop: spacing.md, paddingBottom: spacing.lg },
+  ask: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    backgroundColor: colors.primary,
+    borderRadius: radius.xl,
+    padding: spacing.lg,
+  },
+  askIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  section: { marginTop: spacing.xl },
+  requestFooter: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  oppRow: { flexDirection: 'row', gap: spacing.sm, padding: spacing.md, alignItems: 'flex-start' },
+  oppDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  learning: { marginTop: spacing.md, borderColor: colors.primary, backgroundColor: colors.primarySoft },
+  learningIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
 });

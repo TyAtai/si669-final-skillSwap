@@ -1,82 +1,92 @@
+import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
-import { Avatar, Card, CreditAmount, Divider, ListRow, Screen, Tag, Text, useToast } from '@/ui/components';
-import { avatarImages } from '@/data/images';
-import { formatMinor } from '@/domain/format';
-import { useSession, useWallet } from '@/store/selectors';
-import { spacing } from '@/ui/theme';
+import { CATEGORY_LABELS, type CategoryId } from '@/domain/matching/concepts';
+import { ProfileView, Section } from '@/features/ProfileView';
+import { useData, useMe, useReputations } from '@/store/selectors';
+import { Button, ListRow, Screen, Text } from '@/ui/components';
+import { colors, radius, spacing } from '@/ui/theme';
 
 export default function ProfileScreen() {
-  const toast = useToast();
-  const soon = (what: string) => toast.show(`${what} is coming in a later build phase.`);
-  const { me, community } = useSession();
-  const wallet = useWallet();
+  const me = useMe();
+  const data = useData();
+  const reps = useReputations();
+  const reviews = data.reviews.filter((r) => r.subjectId === me.id);
+  const completed = Object.values(data.swaps).filter((s) => s.status === 'completed').length;
 
   return (
     <Screen>
-      <View style={styles.header}>
-        <Avatar
-          name={me.name}
-          source={me.avatarKey ? avatarImages[me.avatarKey] : undefined}
-          size={84}
-          verified={me.verification === 'demo'}
-        />
-        <Text variant="title1" style={{ marginTop: spacing.sm }}>
-          {me.name}
-        </Text>
-        <Text variant="callout" color="textSecondary">
-          {me.area}
-        </Text>
-        <View style={styles.tags}>
-          <Tag label="Community member (demo)" tone="primary" icon="check" />
-        </View>
+      <ProfileView
+        person={me}
+        rep={reps[me.id]}
+        reviews={reviews}
+        profiles={data.profiles}
+        actions={<Button label="Edit profile" icon="edit-2" variant="secondary" fullWidth onPress={() => router.push('/profile/edit')} />}
+        extra={
+          <>
+            <Section title="Exchange history">
+              <Text variant="body" color="textSecondary">
+                {reps[me.id]?.completedSwaps ?? 0} completed swaps in total, {completed} on this device.
+              </Text>
+              <Button label="See your swaps" variant="ghost" size="sm" style={{ marginLeft: -spacing.sm }} onPress={() => router.navigate('/swaps')} />
+            </Section>
+            <LearnedPreferences />
+          </>
+        }
+      />
+
+      <View style={styles.footer}>
+        <ListRow leadingIcon="sliders" title="Demo & diagnostics" subtitle="Reset demo data, inspect recommendations" chevron onPress={() => router.push('/dev')} />
       </View>
-
-      <Card onPress={() => soon('The wallet')} accessibilityLabel="Open wallet" style={{ marginTop: spacing.lg }}>
-        <Text variant="eyebrow" color="textSecondary">
-          {community.name} wallet
-        </Text>
-        <View style={styles.walletRow}>
-          <CreditAmount minor={wallet.available} size="lg" />
-          <Text variant="caption" color="textSecondary">
-            {wallet.reserved > 0
-              ? `Available · ${formatMinor(wallet.reserved)} reserved until an exchange is confirmed`
-              : 'Credits stay in this community'}
-          </Text>
-        </View>
-      </Card>
-
-      <Card style={{ marginTop: spacing.md }} padded={false}>
-        <View style={{ paddingHorizontal: spacing.md }}>
-          <ListRow title="Edit profile" leadingIcon="edit-3" chevron onPress={() => soon('Profile editing')} />
-          <Divider inset={52} />
-          <ListRow
-            title="Design system"
-            subtitle="Tokens and components preview"
-            leadingIcon="layers"
-            chevron
-            onPress={() => router.push('/dev/design-system')}
-          />
-          <Divider inset={52} />
-          <ListRow
-            title="Demo settings"
-            subtitle="Reset demo, demo controls"
-            leadingIcon="sliders"
-            chevron
-            onPress={() => router.push('/demo')}
-          />
-        </View>
-      </Card>
-      <Text variant="caption" color="textTertiary" align="center" style={{ marginTop: spacing.md }}>
-        Balances are derived from this device’s community ledger · no cash value
-      </Text>
     </Screen>
   );
 }
 
+function LearnedPreferences() {
+  const prefs = useData().preferences;
+  const rows: { label: string; v: number }[] = [
+    ...Object.entries(prefs.offerCategory).map(([k, v]) => ({ label: `Sharing ${CATEGORY_LABELS[k as CategoryId].toLowerCase()}`, v: v ?? 0 })),
+    ...Object.entries(prefs.requestCategory).map(([k, v]) => ({ label: `Learning ${CATEGORY_LABELS[k as CategoryId].toLowerCase()}`, v: v ?? 0 })),
+    { label: 'In-person swaps', v: prefs.format.in_person },
+    { label: 'Partners close by', v: prefs.closeness },
+  ]
+    .filter((r) => Math.abs(r.v) >= 0.01)
+    .sort((a, b) => Math.abs(b.v) - Math.abs(a.v))
+    .slice(0, 5);
+
+  return (
+    <Section title="What SkillSwap has learned">
+      {rows.length === 0 ? (
+        <Text variant="callout" color="textSecondary">
+          Nothing yet. Everyone starts neutral. As you save, contact, and complete swaps, suggestions adapt a little. Your explicit requests always
+          come first.
+        </Text>
+      ) : (
+        <View style={styles.prefCard}>
+          {rows.map((r) => (
+            <View key={r.label} style={styles.prefRow}>
+              <Feather name={r.v >= 0 ? 'trending-up' : 'trending-down'} size={15} color={r.v >= 0 ? colors.primary : colors.textSecondary} />
+              <Text variant="body" style={{ flex: 1 }}>
+                {r.label}
+              </Text>
+              <Text variant="calloutStrong" color={r.v >= 0 ? 'primary' : 'textSecondary'}>
+                {r.v > 0 ? '+' : ''}
+                {r.v.toFixed(2)}
+              </Text>
+            </View>
+          ))}
+          <Text variant="caption" color="textSecondary">
+            Learned from saves, contacts and completed swaps, never from your messages.
+          </Text>
+        </View>
+      )}
+    </Section>
+  );
+}
+
 const styles = StyleSheet.create({
-  header: { alignItems: 'center', marginTop: spacing.lg },
-  tags: { flexDirection: 'row', gap: spacing.xs, marginTop: spacing.sm },
-  walletRow: { gap: spacing.xxs, marginTop: spacing.xs },
+  footer: { marginTop: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.sm },
+  prefCard: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.md, gap: spacing.xs, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  prefRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 2 },
 });

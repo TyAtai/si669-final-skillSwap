@@ -10,7 +10,6 @@ export { PressableScale } from './PressableScale';
 export { Screen } from './Screen';
 export { SegmentedControl } from './SegmentedControl';
 export { Skeleton } from './Skeleton';
-export { BarBreakdown, CreditAmount, StatTile, type BarSegment } from './Stats';
 export { Text } from './Text';
 export { SearchField, TextField } from './TextField';
 export { ToastProvider, useToast } from './Toast';

@@ -1,29 +1,24 @@
 import { Feather } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useUnreadCount } from '@/store/selectors';
 import { PressableScale, Text } from '@/ui/components';
-import { colors, elevation, layout, spacing } from '@/ui/theme';
+import { colors, fontFamily, layout, spacing } from '@/ui/theme';
 
 type IconName = keyof typeof Feather.glyphMap;
 
 const TAB_META: Record<string, { label: string; icon: IconName }> = {
-  index: { label: 'Discover', icon: 'compass' },
-  community: { label: 'Community', icon: 'users' },
-  create: { label: 'Create', icon: 'plus' },
-  activity: { label: 'Activity', icon: 'message-circle' },
+  index: { label: 'Home', icon: 'home' },
+  swaps: { label: 'Swaps', icon: 'repeat' },
+  messages: { label: 'Messages', icon: 'message-circle' },
   profile: { label: 'Profile', icon: 'user' },
 };
 
-/**
- * Custom bottom tab bar: four destinations plus a raised center "Create" action that opens the
- * creation modal instead of switching tabs.
- */
 export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const unread = useUnreadCount();
 
   return (
     <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.xs) }]}>
@@ -31,33 +26,14 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
         const meta = TAB_META[route.name];
         if (!meta) return null;
         const focused = state.index === index;
-
-        if (route.name === 'create') {
-          return (
-            <View key={route.key} style={styles.item}>
-              <PressableScale
-                accessibilityRole="button"
-                accessibilityLabel="Create a post"
-                accessibilityHint="Offer something or ask your community for help"
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                  router.push('/post/new');
-                }}
-                style={[styles.create, elevation.raised]}
-              >
-                <Feather name="plus" size={28} color={colors.onPrimary} />
-              </PressableScale>
-            </View>
-          );
-        }
-
-        const color = focused ? colors.primary : colors.textTertiary;
+        const color = focused ? colors.text : colors.textTertiary;
+        const badge = route.name === 'messages' && unread > 0 ? unread : 0;
         return (
           <PressableScale
             key={route.key}
             accessibilityRole="tab"
             accessibilityState={{ selected: focused }}
-            accessibilityLabel={meta.label}
+            accessibilityLabel={badge ? `${meta.label}, ${badge} unread` : meta.label}
             onPress={() => {
               const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
               if (!focused && !event.defaultPrevented) navigateToTab(route.key);
@@ -65,8 +41,18 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
             style={styles.item}
             pressedStyle={{ transform: [] }}
           >
-            <Feather name={meta.icon} size={23} color={color} />
-            <Text variant="caption" style={{ color, fontSize: 11, lineHeight: 14 }}>
+            <View>
+              <Feather name={meta.icon} size={23} color={focused ? colors.primary : color} />
+              {badge ? (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{badge}</Text>
+                </View>
+              ) : null}
+            </View>
+            <Text
+              variant="caption"
+              style={{ color: focused ? colors.primary : color, fontSize: 11, lineHeight: 14, fontFamily: focused ? fontFamily.semibold : fontFamily.medium }}
+            >
               {meta.label}
             </Text>
           </PressableScale>
@@ -85,22 +71,20 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },
-  item: {
-    flex: 1,
-    minHeight: layout.minTouch + 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-  },
-  create: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+  item: { flex: 1, minHeight: layout.minTouch + 4, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    right: -10,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -22,
-    borderWidth: 4,
+    borderWidth: 2,
     borderColor: colors.surface,
   },
+  badgeText: { color: colors.onPrimary, fontSize: 10, lineHeight: 12, fontFamily: fontFamily.bold },
 });

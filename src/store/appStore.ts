@@ -1,145 +1,373 @@
 /**
- * Central app store. Screens call these actions; actions delegate every business rule to pure domain
- * commands via `runCommand`, which commits all-or-nothing. The store only persists `data`.
- *
- * Hydration contract:
- * - `data` is `null` and `hydrated` is `false` until AsyncStorage has been read. The UI gate shows nothing
- *   balance-related until then.
- * - If storage holds valid data for the current schema, it is used as-is — the seed never overwrites it.
- * - If storage is empty, malformed, or from another schema version, a fresh deterministic seed is created.
+ * Application state (Zustand + AsyncStorage persistence).
+ * The store orchestrates pure domain functions; it holds no business rules of its own.
+ * Recommendations are never stored: they are recalculated from state by selectors.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-import { buildSeed } from '@/data/seed';
-import { isValidAppData } from '@/data/validate';
-import * as D from '@/domain';
-import type { Actor, AppData, Id, Terms } from '@/domain/types';
+import { buildSeed, type SeedData } from '@/data/seed';
+import { counterpartReview, counterpartScript, type CounterpartStep } from '@/domain/counterpart';
+import { areaRelation } from '@/domain/location';
+import { CATEGORY_LABELS, CONCEPTS_BY_ID, type CategoryId } from '@/domain/matching/concepts';
+import { defaultProvider } from '@/domain/matching/semantic';
+import { applyEvent, type BehaviorEvent, type BehaviorEventType, type PreferenceModel } from '@/domain/preferences';
+import * as swapsDomain from '@/domain/swaps';
+import { discoveryRanks } from './derive';
+import type { ExchangeRequest, MatchClassification, Message, Profile, Review, SwapTerms } from '@/domain/types';
 
-export const STORAGE_KEY = 'skillswap/app-data';
+export const SCHEMA_VERSION = 3;
 
-export type HydrationNote = 'restored' | 'seeded' | 'recovered';
-
-export type AppStore = {
-  data: AppData | null;
-  hydrated: boolean;
-  hydrationNote: HydrationNote | null;
-  /** Injectable clock — tests pin it; the app uses Date.now. */
-  clock: () => number;
-  actions: Actions;
+export type LearningSummary = {
+  at: number;
+  partnerId: string;
+  preferenceChanges: { label: string; before: number; after: number }[];
+  rankChanges: { candidateId: string; before: number; after: number }[];
 };
 
-type R<T = void> = D.Result<T>;
+export type AppData = SeedData & { lastLearning: LearningSummary | null };
 
-export type Actions = {
-  finishHydration: (stored: unknown) => void;
+type EventContext = { offerCategory?: CategoryId | null; requestCategory?: CategoryId | null; format?: SwapTerms['format']; near?: boolean };
+
+type Actions = {
+  createRequest: (input: Omit<ExchangeRequest, 'id' | 'ownerId' | 'createdAt' | 'updatedAt' | 'status'>) => string;
+  updateRequest: (id: string, input: Partial<Omit<ExchangeRequest, 'id' | 'ownerId'>>) => void;
+  closeRequest: (id: string) => void;
+  logEvent: (type: BehaviorEventType, candidateId: string, ctx?: EventContext) => void;
+  toggleSave: (candidateId: string) => void;
+  dismiss: (requestId: string, candidateId: string, ctx?: EventContext) => void;
+  startConversation: (partnerId: string, opts?: { requestId?: string; classification?: MatchClassification; ctx?: EventContext }) => string;
+  sendMessage: (conversationId: string, text: string) => void;
+  markRead: (conversationId: string) => void;
+  proposeSwap: (conversationId: string, terms: SwapTerms) => string;
+  reviseSwap: (swapId: string, terms: SwapTerms) => void;
+  acceptSwap: (swapId: string) => void;
+  declineSwap: (swapId: string) => void;
+  cancelSwap: (swapId: string) => void;
+  markComplete: (swapId: string) => void;
+  submitReview: (swapId: string, review: Pick<Review, 'rating' | 'reliability' | 'communication' | 'completedAsAgreed' | 'comment'>) => LearningSummary;
+  updateProfile: (patch: Partial<Profile>) => void;
+  setBlocked: (userId: string, blocked: boolean) => void;
+  clearLearning: () => void;
   resetDemo: () => void;
-  setActiveCommunity: (communityId: Id) => R;
-  joinCommunity: (communityId: Id) => R<{ grantedStarter: boolean }>;
-  leaveCommunity: (communityId: Id) => R;
-  createPost: (post: D.PostInput) => R<Id>;
-  editPost: (postId: Id, changes: Parameters<typeof D.editPost>[1]['changes']) => R;
-  closePost: (postId: Id) => R;
-  withdrawPost: (postId: Id) => R;
-  toggleSave: (postId: Id) => R<boolean>;
-  thankPost: (postId: Id) => R;
-  propose: (postId: Id, terms: Terms, toUserId?: Id) => R<Id>;
-  counter: (proposalId: Id, terms: Terms, as?: Actor) => R;
-  accept: (proposalId: Id, as?: Actor) => R<Id>;
-  decline: (proposalId: Id, as?: Actor) => R;
-  withdrawProposal: (proposalId: Id, as?: Actor) => R;
-  startExchange: (exchangeId: Id, as?: Actor) => R;
-  confirmCompletion: (exchangeId: Id, as?: Actor) => R<D.ExchangeStatus>;
-  cancelExchange: (exchangeId: Id, reason?: string, as?: Actor) => R;
-  disputeExchange: (exchangeId: Id, reason: string, as?: Actor) => R<Id>;
-  resolveDispute: (exchangeId: Id, outcome: 'complete' | 'cancel', note: string) => R;
-  leaveAppreciation: (exchangeId: Id, note: string, as?: Actor) => R<Id>;
-  sendMessage: (conversationId: Id, body: string, as?: Actor) => R<Id>;
-  markNotificationsRead: () => R;
 };
 
-const NOT_READY = new D.DomainError('NOT_FOUND', 'App data is still loading.');
-const INCOMPATIBLE = { incompatible: true } as const;
-const CORRUPT = { corrupt: true } as const;
-/** Raw persisted `data` captured during hydration, before validation. */
-let storedPayload: unknown = null;
+export type AppState = { data: AppData; hydrated: boolean } & Actions;
 
-/** Demo control: act as a fictional member. Always flagged `simulated` so the UI can label it. */
-export const simulatedActor = (userId: Id): Actor => ({ userId, simulated: true });
+const freshData = (): AppData => ({ ...buildSeed(Date.now()), lastLearning: null });
 
-export const useAppStore = create<AppStore>()(
+const timers = new Set<ReturnType<typeof setTimeout>>();
+function later(ms: number, fn: () => void) {
+  const t = setTimeout(() => {
+    timers.delete(t);
+    fn();
+  }, ms);
+  timers.add(t);
+}
+
+function categoryOfText(text: string): CategoryId | null {
+  const id = defaultProvider.concepts(text)[0];
+  return id ? CONCEPTS_BY_ID[id]?.category ?? null : null;
+}
+
+/** Preference-relevant context for an agreed swap, derived from its structured terms (not messages). */
+function swapContext(data: AppData, swapId: string): EventContext {
+  const swap = data.swaps[swapId]!;
+  const me = data.profiles[data.currentUserId]!;
+  const partner = data.profiles[swap.partnerId]!;
+  const rel = areaRelation(me.area, partner.area);
+  return {
+    offerCategory: categoryOfText(swap.terms.userGives),
+    requestCategory: categoryOfText(swap.terms.partnerGives),
+    format: swap.terms.format,
+    near: swap.terms.format === 'remote' ? undefined : rel === 'same' || rel === 'nearby',
+  };
+}
+
+function preferenceRows(p: PreferenceModel): Record<string, number> {
+  const rows: Record<string, number> = {};
+  for (const [k, v] of Object.entries(p.offerCategory)) rows[`Sharing ${CATEGORY_LABELS[k as CategoryId]}`] = v ?? 0;
+  for (const [k, v] of Object.entries(p.requestCategory)) rows[`Learning ${CATEGORY_LABELS[k as CategoryId]}`] = v ?? 0;
+  rows['In-person swaps'] = p.format.in_person;
+  rows['Remote swaps'] = p.format.remote;
+  rows['Partners close by'] = p.closeness;
+  return rows;
+}
+
+export const useAppStore = create<AppState>()(
   persist(
     (set, get) => {
-      /** Runs a domain command against current data; commits only on success. */
-      function exec<I, O>(cmd: D.Command<I, O>, input: (me: Actor) => I, as?: Actor): R<O> {
-        const data = get().data;
-        if (!data) return { ok: false, error: NOT_READY };
-        const me: Actor = as ?? { userId: data.currentUserId, simulated: false };
-        const { state, result } = D.runCommand(data, cmd, input(me), { now: get().clock() });
-        if (result.ok) set({ data: state });
-        return result;
-      }
+      const now = () => Date.now();
+      const nextId = (prefix: string) => {
+        const seq = get().data.seq + 1;
+        set((s) => ({ data: { ...s.data, seq } }));
+        return `${prefix}_${seq}`;
+      };
+      const patch = (fn: (d: AppData) => Partial<AppData>) => set((s) => ({ data: { ...s.data, ...fn(s.data) } }));
+
+      const addMessage = (m: Omit<Message, 'id' | 'at'> & { at?: number }) => {
+        const id = nextId('msg');
+        const at = m.at ?? now();
+        patch((d) => ({
+          messages: [...d.messages, { ...m, id, at }],
+          conversations: {
+            ...d.conversations,
+            [m.conversationId]: { ...d.conversations[m.conversationId]!, updatedAt: at },
+          },
+        }));
+      };
+
+      const recordEvent = (type: BehaviorEventType, candidateId: string, ctx: EventContext = {}) => {
+        const event: BehaviorEvent = {
+          type,
+          at: now(),
+          candidateId,
+          offerCategory: ctx.offerCategory ?? undefined,
+          requestCategory: ctx.requestCategory ?? undefined,
+          format: ctx.format,
+          near: ctx.near,
+        };
+        patch((d) => ({ events: [...d.events, event], preferences: applyEvent(d.preferences, event) }));
+      };
+
+      const runCounterpart = (conversationId: string, step: CounterpartStep, swapId?: string) => {
+        const conv = get().data.conversations[conversationId];
+        const partner = conv && get().data.profiles[conv.partnerId];
+        if (!conv || !partner) return;
+        let delay = 0;
+        for (const a of counterpartScript(partner, step)) {
+          delay += a.delayMs;
+          later(delay, () => {
+            const data = get().data;
+            if (!data.conversations[conversationId]) return; // reset happened
+            if (a.action === 'accept' && swapId) {
+              const swap = data.swaps[swapId];
+              if (!swap || swap.status !== 'proposed') return;
+              const next = swapsDomain.acceptSwap(swap, 'partner', swap.version, now());
+              patch((d) => ({ swaps: { ...d.swaps, [swapId]: next } }));
+              if (next.status === 'active') recordEvent('proposal_accepted', partner.id, swapContext(get().data, swapId));
+            }
+            if (a.action === 'confirm_completion' && swapId) {
+              const swap = data.swaps[swapId];
+              if (!swap || swap.status !== 'active') return;
+              const next = swapsDomain.confirmCompletion(swap, 'partner', now());
+              patch((d) => ({ swaps: { ...d.swaps, [swapId]: next } }));
+              if (next.status === 'completed') {
+                recordEvent('completed', partner.id, swapContext(get().data, swapId));
+                const r = counterpartReview(partner);
+                patch((d) => ({
+                  reviews: [
+                    ...d.reviews,
+                    {
+                      id: `rev_${swapId}_${partner.id}`,
+                      swapId,
+                      authorId: partner.id,
+                      subjectId: d.currentUserId,
+                      completedAsAgreed: true,
+                      at: now(),
+                      ...r,
+                    },
+                  ],
+                }));
+              }
+            }
+            addMessage({ conversationId, from: partner.id, text: a.text, simulated: true, swapId: a.action ? swapId : undefined });
+          });
+        }
+      };
 
       return {
-        data: null,
+        data: freshData(),
         hydrated: false,
-        hydrationNote: null,
-        clock: () => Date.now(),
-        actions: {
-          finishHydration: (stored) => {
-            if (get().hydrated) return;
-            if (stored != null && isValidAppData(stored)) {
-              set({ data: stored, hydrated: true, hydrationNote: 'restored' });
-            } else {
-              set({ data: buildSeed(get().clock()), hydrated: true, hydrationNote: stored == null ? 'seeded' : 'recovered' });
-            }
-          },
-          resetDemo: () => set({ data: buildSeed(get().clock()), hydrated: true, hydrationNote: 'seeded' }),
-          setActiveCommunity: (communityId) => exec(D.setActiveCommunity, () => ({ communityId })),
-          joinCommunity: (communityId) => exec(D.joinCommunity, (me) => ({ userId: me.userId, communityId })),
-          leaveCommunity: (communityId) => exec(D.leaveCommunity, (me) => ({ userId: me.userId, communityId })),
-          createPost: (post) => exec(D.createPost, (actor) => ({ actor, post })),
-          editPost: (postId, changes) => exec(D.editPost, (actor) => ({ actor, postId, changes })),
-          closePost: (postId) => exec(D.closePost, (actor) => ({ actor, postId })),
-          withdrawPost: (postId) => exec(D.withdrawPost, (actor) => ({ actor, postId })),
-          toggleSave: (postId) => exec(D.toggleSavePost, (me) => ({ userId: me.userId, postId })),
-          thankPost: (postId) => exec(D.thankPost, (me) => ({ userId: me.userId, postId })),
-          propose: (postId, terms, toUserId) => exec(D.proposeExchange, (actor) => ({ actor, postId, terms, toUserId })),
-          counter: (proposalId, terms, as) => exec(D.counterProposal, (actor) => ({ actor, proposalId, terms }), as),
-          accept: (proposalId, as) => exec(D.acceptProposal, (actor) => ({ actor, proposalId }), as),
-          decline: (proposalId, as) => exec(D.declineProposal, (actor) => ({ actor, proposalId }), as),
-          withdrawProposal: (proposalId, as) => exec(D.withdrawProposal, (actor) => ({ actor, proposalId }), as),
-          startExchange: (exchangeId, as) => exec(D.startExchange, (actor) => ({ actor, exchangeId }), as),
-          confirmCompletion: (exchangeId, as) => exec(D.confirmCompletion, (actor) => ({ actor, exchangeId }), as),
-          cancelExchange: (exchangeId, reason, as) => exec(D.cancelExchange, (actor) => ({ actor, exchangeId, reason }), as),
-          disputeExchange: (exchangeId, reason, as) => exec(D.disputeExchange, (actor) => ({ actor, exchangeId, reason }), as),
-          resolveDispute: (exchangeId, outcome, note) =>
-            exec(D.resolveDispute, (actor) => ({ actor, exchangeId, outcome, note }), simulatedActor('moderator')),
-          leaveAppreciation: (exchangeId, note, as) => exec(D.leaveAppreciation, (actor) => ({ actor, exchangeId, note }), as),
-          sendMessage: (conversationId, body, as) => exec(D.sendMessage, (actor) => ({ actor, conversationId, body }), as),
-          markNotificationsRead: () => exec(D.markNotificationsRead, (me) => ({ userId: me.userId })),
+
+        createRequest: (input) => {
+          const id = nextId('req');
+          const t = now();
+          patch((d) => ({
+            requests: {
+              ...d.requests,
+              [id]: { ...input, id, ownerId: d.currentUserId, status: 'active', createdAt: t, updatedAt: t },
+            },
+          }));
+          return id;
+        },
+
+        updateRequest: (id, input) =>
+          patch((d) => ({ requests: { ...d.requests, [id]: { ...d.requests[id]!, ...input, updatedAt: now() } } })),
+
+        closeRequest: (id) =>
+          patch((d) => ({ requests: { ...d.requests, [id]: { ...d.requests[id]!, status: 'closed', updatedAt: now() } } })),
+
+        logEvent: (type, candidateId, ctx) => recordEvent(type, candidateId, ctx),
+
+        toggleSave: (candidateId) => {
+          const saved = get().data.saved.includes(candidateId);
+          patch((d) => ({ saved: saved ? d.saved.filter((x) => x !== candidateId) : [...d.saved, candidateId] }));
+          if (!saved) recordEvent('save', candidateId);
+        },
+
+        dismiss: (requestId, candidateId, ctx) => {
+          patch((d) => ({
+            dismissed: { ...d.dismissed, [requestId]: [...(d.dismissed[requestId] ?? []), candidateId] },
+          }));
+          recordEvent('dismiss', candidateId, ctx);
+        },
+
+        startConversation: (partnerId, opts = {}) => {
+          const existing = Object.values(get().data.conversations).find((c) => c.partnerId === partnerId);
+          if (existing) return existing.id;
+          const id = nextId('conv');
+          const t = now();
+          patch((d) => ({
+            conversations: {
+              ...d.conversations,
+              [id]: {
+                id,
+                partnerId,
+                requestId: opts.requestId,
+                origin: opts.requestId && opts.classification ? { requestId: opts.requestId, classification: opts.classification } : undefined,
+                createdAt: t,
+                updatedAt: t,
+                lastReadAt: t,
+              },
+            },
+          }));
+          recordEvent('contact', partnerId, opts.ctx);
+          return id;
+        },
+
+        sendMessage: (conversationId, text) => {
+          const trimmed = text.trim();
+          if (!trimmed) return;
+          const before = get().data.messages.filter((m) => m.conversationId === conversationId);
+          const isFirst = !before.some((m) => m.from === get().data.currentUserId);
+          const partnerHasSpoken = before.some((m) => m.from !== get().data.currentUserId && m.from !== 'system');
+          addMessage({ conversationId, from: get().data.currentUserId, text: trimmed });
+          get().markRead(conversationId);
+          runCounterpart(conversationId, isFirst && !partnerHasSpoken ? 'first_message' : 'reply');
+        },
+
+        markRead: (conversationId) =>
+          patch((d) => ({
+            conversations: {
+              ...d.conversations,
+              [conversationId]: { ...d.conversations[conversationId]!, lastReadAt: now() + 1 },
+            },
+          })),
+
+        proposeSwap: (conversationId, terms) => {
+          const conv = get().data.conversations[conversationId]!;
+          const id = nextId('swap');
+          const swap = swapsDomain.createSwap({
+            id,
+            conversationId,
+            partnerId: conv.partnerId,
+            requestId: conv.requestId,
+            terms,
+            proposer: 'user',
+            now: now(),
+          });
+          patch((d) => ({ swaps: { ...d.swaps, [id]: swap } }));
+          addMessage({ conversationId, from: get().data.currentUserId, text: 'Sent a swap proposal', swapId: id });
+          runCounterpart(conversationId, 'proposal', id);
+          return id;
+        },
+
+        reviseSwap: (swapId, terms) => {
+          const swap = get().data.swaps[swapId]!;
+          const next = swapsDomain.reviseSwap(swap, terms, 'user', now());
+          patch((d) => ({ swaps: { ...d.swaps, [swapId]: next } }));
+          addMessage({ conversationId: swap.conversationId, from: get().data.currentUserId, text: `Updated the proposal (version ${next.version})`, swapId });
+          runCounterpart(swap.conversationId, 'proposal', swapId);
+        },
+
+        acceptSwap: (swapId) => {
+          const swap = get().data.swaps[swapId]!;
+          const next = swapsDomain.acceptSwap(swap, 'user', swap.version, now());
+          patch((d) => ({ swaps: { ...d.swaps, [swapId]: next } }));
+          if (next.status === 'active') recordEvent('proposal_accepted', swap.partnerId, swapContext(get().data, swapId));
+        },
+
+        declineSwap: (swapId) => {
+          const swap = get().data.swaps[swapId]!;
+          patch((d) => ({ swaps: { ...d.swaps, [swapId]: swapsDomain.declineSwap(swap, 'user', now()) } }));
+        },
+
+        cancelSwap: (swapId) => {
+          const swap = get().data.swaps[swapId]!;
+          patch((d) => ({ swaps: { ...d.swaps, [swapId]: swapsDomain.cancelSwap(swap, 'user', now()) } }));
+          addMessage({ conversationId: swap.conversationId, from: 'system', text: 'You cancelled this swap.' });
+        },
+
+        markComplete: (swapId) => {
+          const swap = get().data.swaps[swapId]!;
+          const next = swapsDomain.confirmCompletion(swap, 'user', now());
+          patch((d) => ({ swaps: { ...d.swaps, [swapId]: next } }));
+          addMessage({ conversationId: swap.conversationId, from: 'system', text: 'You marked the swap as complete.' });
+          runCounterpart(swap.conversationId, 'completion', swapId);
+        },
+
+        submitReview: (swapId, input) => {
+          const data = get().data;
+          const swap = data.swaps[swapId]!;
+          const problem = swapsDomain.canReview(swap, data.currentUserId, swap.partnerId, data.currentUserId, data.reviews);
+          if (problem) throw new swapsDomain.SwapError(problem);
+          swapsDomain.validateReview(input);
+
+          patch((d) => ({
+            reviews: [
+              ...d.reviews,
+              { ...input, id: nextId('rev'), swapId, authorId: d.currentUserId, subjectId: swap.partnerId, at: now() },
+            ],
+          }));
+          recordEvent(input.rating >= 4 ? 'review_positive' : 'review_negative', swap.partnerId, swapContext(get().data, swapId));
+
+          const after = get().data;
+          const afterPrefs = preferenceRows(after.preferences);
+          const afterRanks = discoveryRanks(after);
+          const startRanks = discoveryRanks(after, true);
+          // Compared with the neutral starting point: every learned weight begins at 0.
+          const learning: LearningSummary = {
+            at: now(),
+            partnerId: swap.partnerId,
+            preferenceChanges: Object.entries(afterPrefs)
+              .map(([label, v]) => ({ label, before: 0, after: v }))
+              .filter((r) => Math.abs(r.after - r.before) >= 0.01)
+              .sort((a, b) => Math.abs(b.after - b.before) - Math.abs(a.after - a.before)),
+            rankChanges: Object.entries(afterRanks)
+              .map(([candidateId, rank]) => ({ candidateId, before: startRanks[candidateId] ?? rank, after: rank }))
+              .filter((r) => r.before !== r.after),
+          };
+          patch(() => ({ lastLearning: learning }));
+          return learning;
+        },
+
+        updateProfile: (p) =>
+          patch((d) => ({ profiles: { ...d.profiles, [d.currentUserId]: { ...d.profiles[d.currentUserId]!, ...p } } })),
+
+        setBlocked: (userId, blocked) =>
+          patch((d) => ({ blocked: blocked ? [...new Set([...d.blocked, userId])] : d.blocked.filter((x) => x !== userId) })),
+
+        clearLearning: () => patch(() => ({ lastLearning: null })),
+
+        resetDemo: () => {
+          timers.forEach(clearTimeout);
+          timers.clear();
+          set({ data: freshData() });
         },
       };
     },
     {
-      name: STORAGE_KEY,
-      version: D.SCHEMA_VERSION,
+      name: 'skillswap-v2',
+      version: SCHEMA_VERSION,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => ({ data: s.data }),
-      // Never auto-merge untrusted data: capture the stored payload and let `finishHydration` validate it.
-      merge: (persisted, current) => {
-        storedPayload = (persisted as { data?: unknown } | undefined)?.data ?? null;
-        return current;
-      },
-      // Older/newer schema versions are not migrated in the prototype: they are replaced by a fresh seed.
-      migrate: () => ({ data: INCOMPATIBLE }),
-      onRehydrateStorage: () => (_state, error) => {
-        useAppStore.getState().actions.finishHydration(error ? CORRUPT : storedPayload);
-        storedPayload = null;
+      migrate: () => ({ data: freshData() }) as unknown as AppState,
+      onRehydrateStorage: () => (state) => {
+        if (state && (!state.data || !state.data.profiles)) state.data = freshData();
+        useAppStore.setState({ hydrated: true });
       },
     },
   ),
 );
-
-export const useActions = () => useAppStore((s) => s.actions);

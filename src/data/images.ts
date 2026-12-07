@@ -1,8 +1,7 @@
 /**
- * Registry of bundled, license-cleared photos (see assets/images/ATTRIBUTIONS.md).
- * Keys are stable ids used by seed data; components fall back to initials / tinted covers when a key is absent.
- * Example once approved: `sarah: require('../../assets/images/avatars/sarah.jpg')`.
+ * Bundled photo registry. Keys match `Profile.avatarKey`. Any person without a photo falls back to an
+ * initials avatar. Only add license-cleared images and record them in assets/images/ATTRIBUTIONS.md.
  */
-export const avatarImages: Record<string, number> = {};
-export const communityCovers: Record<string, number> = {};
-export const postImages: Record<string, number> = {};
+import type { ImageSource } from 'expo-image';
+
+export const avatarImages: Record<string, ImageSource | number> = {};
