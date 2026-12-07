@@ -1,3 +1,7 @@
+> **2026-12-07 product restart:** time credits were removed. Credit/wallet references below are historical; the
+> live tokens are in `src/ui/theme/tokens.ts`. Visual language (warm neutrals, community green, Inter, photos,
+> thin outline icons, hairline cards) is unchanged.
+
 # SkillSwap — Design System
 
 ## 1. Source and limits
@@ -23,13 +27,11 @@ brands — no third-party logos, illustrations, or signature colors are copied.
 | Single strong accent over quiet neutrals | One brand accent (community green) + semantic accents |
 | Pill buttons & chips (Clubhouse, Rover, Phantom) | Primary/secondary buttons and chips are pills |
 | Large rounded cards, minimal shadow, light fills | Cards r=16, hairline border or very soft shadow |
-| Bold display numbers in stats (AllTrails, Airbnb) | Impact dashboard & wallet use display numerals |
 | Avatar + name + subtitle + trailing action rows | `ListRow` / `MemberRow` |
 | Bottom sheet with handle + ✕ (Wolt) | Community switcher, proposal composer, filters |
 | Labeled form fields with trailing icons (Rover) | `TextField`, `SelectField`, `DateField` |
-| Price/plan cards with pill tag (Lime) | Exchange-method cards with credit pill (never "price") |
 | "You pay / you receive" stacked cards (Phantom) | "You give / You receive" proposal summary (light theme, no trading UI) |
-| Info callout in warm tint (Rover) | `Callout` for credit explainers and safety tips |
+| Info callout in warm tint (Rover) | `Callout` for notices (e.g. terms changed) |
 | Thin outline icons | Feather/Ionicons outline via `@expo/vector-icons` |
 
 ## 3. Tokens (initial — `src/ui/theme/tokens.ts`)
@@ -47,10 +49,7 @@ brands — no third-party logos, illustrations, or signature colors are copied.
 | `primary` | `#1F7A5A` | Community green — primary actions, active tab |
 | `primarySoft` | `#E3F1EA` | Selected chips, match highlight |
 | `onPrimary` | `#FFFFFF` | Text on primary |
-| `offer` / `offerSoft` | `#8A5200` / `#FDF1DC` | "Offer" chip (warm amber) |
-| `request` / `requestSoft` | `#2F5FD0` / `#E6EEFC` | "Request" chip (blue) |
-| `gift` / `giftSoft` | `#B03A6F` / `#FBE7F0` | "Just sharing" |
-| `credit` / `creditSoft` | `#5B47D6` / `#EEEAFF` | Time credits |
+| `direct` / `alternative` / `partial` / `exploratory` (+Soft) | green / blue / amber / neutral | Match classification glyph + label only |
 | `success` | `#18794A` | Completed, confirmations |
 | `danger` | `#C62828` | Destructive, disputes |
 | `warningSoft` | `#FFF6E5` | Callouts |
@@ -98,7 +97,6 @@ Primitives: `Text` (variant prop), `Screen` (safe area + scroll + keyboard), `Ca
 (primary/secondary/ghost/destructive, sizes md/lg), `IconButton`, `Chip` (filter/selectable/tag), `Badge`, `Avatar`
 (image or initials + deterministic tint, optional verified dot), `AvatarStack`, `TextField`, `TextArea`,
 `SelectField`, `SegmentedControl`, `ListRow`, `Divider`, `BottomSheet`, `Callout`, `EmptyState`, `Skeleton`,
-`StatTile`, `BarBreakdown` (pure-View stacked/horizontal bars — no chart lib), `CreditAmount` (formats minor units),
 `SimulatedTag`.
 
 Feature composites (`src/features/*`): `PostCard`, `MatchCard`, `CommunitySwitcher`, `ExchangeMethodPicker`,

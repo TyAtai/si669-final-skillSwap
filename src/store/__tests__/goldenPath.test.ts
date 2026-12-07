@@ -60,7 +60,7 @@ it('runs request → recommendation → conversation → proposal → completion
 
   expect(s().data.preferences.offerCategory.programming!).toBeGreaterThan(0.5);
   expect(s().data.preferences.requestCategory.language!).toBeGreaterThan(0.5);
-  expect(learning.preferenceChanges.map((c) => c.label)).toContain('Sharing Programming');
+  expect(learning.preferenceChanges.map((c) => c.label)).toContain('Sharing programming');
 
   // Comparable opportunities re-ranked by the learned preference (not hardcoded).
   const after = opportunities(s().data).map((o) => o.candidateId);

@@ -87,8 +87,8 @@ function swapContext(data: AppData, swapId: string): EventContext {
 
 function preferenceRows(p: PreferenceModel): Record<string, number> {
   const rows: Record<string, number> = {};
-  for (const [k, v] of Object.entries(p.offerCategory)) rows[`Sharing ${CATEGORY_LABELS[k as CategoryId]}`] = v ?? 0;
-  for (const [k, v] of Object.entries(p.requestCategory)) rows[`Learning ${CATEGORY_LABELS[k as CategoryId]}`] = v ?? 0;
+  for (const [k, v] of Object.entries(p.offerCategory)) rows[`Sharing ${CATEGORY_LABELS[k as CategoryId].toLowerCase()}`] = v ?? 0;
+  for (const [k, v] of Object.entries(p.requestCategory)) rows[`Learning ${CATEGORY_LABELS[k as CategoryId].toLowerCase()}`] = v ?? 0;
   rows['In-person swaps'] = p.format.in_person;
   rows['Remote swaps'] = p.format.remote;
   rows['Partners close by'] = p.closeness;

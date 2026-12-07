@@ -20,7 +20,6 @@ export default function DevRun() {
     (async () => {
       const s = useAppStore.getState;
       const target = ORDER.indexOf(to as (typeof ORDER)[number]);
-      if (router.canDismiss()) router.dismissAll();
       s().resetDemo();
       const requestId = s().createRequest({
         need: 'Conversational English practice',
@@ -48,7 +47,7 @@ export default function DevRun() {
       if (target === 4) return go(() => router.replace({ pathname: '/swap/[id]', params: { id: swapId } }));
       if (target === 5) return go(() => router.replace({ pathname: '/review/[swapId]', params: { swapId } }));
       s().submitReview(swapId, { rating: 5, reliability: 5, communication: 5, completedAsAgreed: true, comment: 'Patient and fun to talk with.' });
-      go(() => router.navigate('/'));
+      go(() => router.dismissTo('/'));
     })();
     function go(fn: () => void) {
       if (!cancelled) fn();
