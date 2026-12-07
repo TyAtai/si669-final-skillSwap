@@ -48,6 +48,7 @@ export default function RootLayout() {
           <Stack.Screen name="profile/edit" options={{ presentation: 'modal', title: 'Edit profile' }} />
           <Stack.Screen name="dev/index" options={{ title: 'Demo & diagnostics' }} />
           <Stack.Screen name="dev/inspect" options={{ title: 'How this was calculated' }} />
+          <Stack.Screen name="dev/run" options={{ title: "Demo driver" }} />
         </Stack>
       </ToastProvider>
     </SafeAreaProvider>

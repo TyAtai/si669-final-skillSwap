@@ -32,7 +32,9 @@ export function MatchCard({
   person,
   rep,
   onPress,
+  showClassification = true,
 }: {
+  showClassification?: boolean;
   rec: Recommendation;
   person: Profile;
   rep?: ReputationSummary;
@@ -57,7 +59,7 @@ export function MatchCard({
         <Feather name="chevron-right" size={20} color={colors.textTertiary} />
       </View>
 
-      <ClassificationLabel value={rec.classification} />
+      {showClassification ? <ClassificationLabel value={rec.classification} /> : null}
 
       <Text variant="callout" color="text" style={styles.reason}>
         {rec.explanations[0]}

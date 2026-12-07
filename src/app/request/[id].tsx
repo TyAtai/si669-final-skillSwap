@@ -72,6 +72,7 @@ export default function RequestMatchesScreen() {
                     rec={rec}
                     person={data.profiles[rec.candidateId]!}
                     rep={reps[rec.candidateId]}
+                    showClassification={false}
                     onPress={() =>
                       router.push({ pathname: '/match/[requestId]/[userId]', params: { requestId: id, userId: rec.candidateId } })
                     }

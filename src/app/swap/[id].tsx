@@ -88,7 +88,7 @@ export default function SwapDetailScreen() {
       <View style={styles.section}>
         <ExchangeSummary give={swap.terms.userGives} get={swap.terms.partnerGives} getLabel={`${partner.firstName} gives you`} />
         <View style={styles.facts}>
-          <Fact icon="video" label={FORMAT_LABEL[swap.terms.format]} />
+          <Fact icon={swap.terms.format === 'remote' ? 'video' : 'users'} label={FORMAT_LABEL[swap.terms.format]} />
           {swap.terms.location ? <Fact icon="map-pin" label={swap.terms.location} /> : null}
           {swap.terms.timing ? <Fact icon="clock" label={swap.terms.timing} /> : null}
         </View>
