@@ -13,7 +13,6 @@ export default function ProfileScreen() {
   const data = useData();
   const reps = useReputations();
   const reviews = data.reviews.filter((r) => r.subjectId === me.id);
-  const completed = Object.values(data.swaps).filter((s) => s.status === 'completed').length;
 
   return (
     <Screen>
@@ -25,12 +24,6 @@ export default function ProfileScreen() {
         actions={<Button label="Edit profile" icon="edit-2" variant="secondary" fullWidth onPress={() => router.push('/profile/edit')} />}
         extra={
           <>
-            <Section title="Exchange history">
-              <Text variant="body" color="textSecondary">
-                {reps[me.id]?.completedSwaps ?? 0} completed swaps in total, {completed} on this device.
-              </Text>
-              <Button label="See your swaps" variant="ghost" size="sm" style={{ marginLeft: -spacing.sm }} onPress={() => router.navigate('/swaps')} />
-            </Section>
             <LearnedPreferences />
           </>
         }

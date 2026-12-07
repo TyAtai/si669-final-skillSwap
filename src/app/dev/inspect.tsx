@@ -30,13 +30,10 @@ export default function InspectScreen() {
   const shown = userId ? run.results.filter((r) => r.candidateId === userId) : run.results;
 
   return (
-    <Screen edges={[]} contentStyle={{ paddingTop: spacing.md, gap: spacing.md }}>
-      <Text variant="callout" color="textSecondary">
-        Request: “{request.need}” ⇄ {request.offers.join(', ')}
-        {request.openToAlternatives ? ' (open to alternatives)' : ''}
-      </Text>
-      <Text variant="caption" color="textSecondary">
-        score = {WEIGHTS.core}·core + {WEIGHTS.personalization}·personal + {WEIGHTS.proximity}·proximity + {WEIGHTS.availability}·availability + {WEIGHTS.reputation}·reputation. Ranked by classification first, then score. core = harmonic mean of F and R; exploratory core = {EXPLORATORY_DISCOUNT}·F (reverse unknown).
+    <Screen edges={[]} contentStyle={{ paddingTop: spacing.md, gap: spacing.lg }}>
+      <Text variant="body" color="textSecondary">
+        For “{request.need}” in exchange for {request.offers.join(' or ').toLowerCase()}
+        {request.openToAlternatives ? ', or another skill on your profile' : ''}.
       </Text>
 
       {shown.map((r) => (
@@ -70,36 +67,94 @@ export default function InspectScreen() {
   );
 }
 
-function Breakdown({ rec, name }: { rec: Recommendation; name: string }) {
-  const rev =
-    rec.reverse.kind === 'confirmed' || rec.reverse.kind === 'inferred'
-      ? `${rec.reverse.score.toFixed(3)} (${rec.reverse.kind}, ${rec.reverse.basis})`
-      : rec.reverse.kind === 'unknown'
-        ? 'unknown, no stated needs'
-        : 'incompatible: stated needs don’t match';
+function Bar({ label, help, value, display, weight }: { label: string; help?: string; value: number | null; display?: string; weight?: string }) {
   return (
-    <Card style={{ gap: spacing.xs }}>
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: spacing.xs }}>
+        <Text variant="calloutStrong" style={{ flex: 1 }}>
+          {label}
+          {weight ? <Text variant="caption" color="textSecondary">{`  ${weight}`}</Text> : null}
+        </Text>
+        <Text variant="calloutStrong" color={value === null ? 'textSecondary' : 'text'}>
+          {display ?? (value === null ? 'Unknown' : value.toFixed(2))}
+        </Text>
+      </View>
+      <View style={styles.track}>{value !== null ? <View style={[styles.fill, { width: `${Math.round(value * 100)}%` }]} /> : null}</View>
+      {help ? (
+        <Text variant="caption" color="textSecondary">
+          {help}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function Breakdown({ rec, name }: { rec: Recommendation; name: string }) {
+  const first = name.split(' ')[0];
+  const R = rec.reverse.kind === 'confirmed' || rec.reverse.kind === 'inferred' ? rec.reverse.score : null;
+  const reverseHelp =
+    rec.reverse.kind === 'confirmed'
+      ? rec.reverse.basis === 'explicit_offer'
+        ? 'Based on something you explicitly offered.'
+        : 'Based on another skill on your profile.'
+      : rec.reverse.kind === 'inferred'
+        ? `Inferred from ${first}’s interests, not a request.`
+        : rec.reverse.kind === 'unknown'
+          ? `${first} hasn’t said what they need. Treated as unknown, not zero.`
+          : `${first}’s stated needs don’t match what you offer.`;
+  return (
+    <Card style={{ gap: spacing.lg, padding: spacing.lg }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Text variant="bodyStrong" style={{ flex: 1 }}>
+        <Text variant="title3" style={{ flex: 1 }}>
           #{rec.rank} {name}
         </Text>
-        <Text variant="caption" color="textSecondary">
+        <Text variant="calloutStrong" color="textSecondary">
           {CLASSIFICATION_META[rec.classification].label}
         </Text>
       </View>
-      <Mono>{`F (they → you)  ${rec.forward.toFixed(3)}`}</Mono>
-      <Mono>{`R (you → them)  ${rev}`}</Mono>
-      <Mono>{`C harmonic      ${rec.reciprocal === null ? 'n/a' : rec.reciprocal.toFixed(3)}`}</Mono>
-      <Mono>{`core            ${rec.core.toFixed(3)}`}</Mono>
-      <Mono>{`personal ${rec.secondary.personalization.toFixed(2)}  prox ${rec.secondary.proximity.toFixed(2)}  avail ${rec.secondary.availability.toFixed(2)}  rep ${rec.secondary.reputation.toFixed(2)}`}</Mono>
-      <Mono>{`score           ${rec.score.toFixed(3)}`}</Mono>
-      <View style={styles.evidence}>
-        {rec.evidence.map((e, i) => (
-          <Text key={i} variant="caption" color="textSecondary">
-            {e.direction === 'forward' ? 'They offer' : 'They need'} “{e.candidateText}” ({e.candidateSource.replace('_', ' ')}) ↔ you: “{e.userText}” ·
-            concept {e.candidateConcept ?? '—'}/{e.userConcept ?? '—'} · sim {e.similarity.toFixed(2)} → strength {e.strength.toFixed(2)}
-            {e.tentative ? ' · tentative' : ''}
+
+      <View style={{ gap: spacing.md }}>
+        <Text variant="eyebrow" color="textSecondary">
+          Both directions
+        </Text>
+        <Bar label={`${first} → you`} help={`How well ${first} can meet your need.`} value={rec.forward} />
+        <Bar label={`You → ${first}`} help={reverseHelp} value={R} />
+        <Bar
+          label="Exchange fit"
+          help={rec.reciprocal !== null ? 'Harmonic mean of both directions. A lopsided exchange scores low.' : `Reverse is unknown, so fit = ${EXPLORATORY_DISCOUNT} × (${first} → you).`}
+          value={rec.core}
+        />
+      </View>
+
+      <View style={{ gap: spacing.md }}>
+        <Text variant="eyebrow" color="textSecondary">
+          Ranking within {CLASSIFICATION_META[rec.classification].plural.toLowerCase()}
+        </Text>
+        <Bar label="Exchange fit" weight={`${Math.round(WEIGHTS.core * 100)}%`} value={rec.core} />
+        <Bar label="Learned preferences" weight={`${Math.round(WEIGHTS.personalization * 100)}%`} value={rec.secondary.personalization} />
+        <Bar label="Proximity" weight={`${Math.round(WEIGHTS.proximity * 100)}%`} value={rec.secondary.proximity} />
+        <Bar label="Availability overlap" weight={`${Math.round(WEIGHTS.availability * 100)}%`} value={rec.secondary.availability} />
+        <Bar label="Reputation" weight={`${Math.round(WEIGHTS.reputation * 100)}%`} value={rec.secondary.reputation} />
+        <View style={styles.total}>
+          <Text variant="bodyStrong" style={{ flex: 1 }}>
+            Ranking score
           </Text>
+          <Text variant="bodyStrong">{rec.score.toFixed(3)}</Text>
+        </View>
+      </View>
+
+      <View style={styles.evidence}>
+        <Text variant="eyebrow" color="textSecondary">
+          Evidence
+        </Text>
+        {rec.evidence.map((e, i) => (
+          <View key={i} style={{ gap: 2 }}>
+            <Text variant="callout">
+              {e.direction === 'forward' ? `${first} offers` : `${first} ${e.candidateSource === 'interest' ? 'is interested in' : 'needs'}`} “{e.candidateText}”
+              {e.direction === 'forward' ? ' ↔ your need ' : ' ↔ your '}“{e.userText}”
+            </Text>
+            <Mono>{`concept ${e.candidateConcept ?? '—'} / ${e.userConcept ?? '—'} · similarity ${e.similarity.toFixed(2)} → strength ${e.strength.toFixed(2)}${e.tentative ? ' · tentative' : ''}`}</Mono>
+          </View>
         ))}
       </View>
     </Card>
@@ -109,5 +164,8 @@ function Breakdown({ rec, name }: { rec: Recommendation; name: string }) {
 const styles = StyleSheet.create({
   exRow: { flexDirection: 'row', gap: spacing.sm, padding: spacing.md },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  evidence: { gap: 4, backgroundColor: colors.surfaceMuted, borderRadius: radius.md, padding: spacing.sm, marginTop: spacing.xs },
+  evidence: { gap: spacing.sm, backgroundColor: colors.surfaceMuted, borderRadius: radius.md, padding: spacing.md },
+  track: { height: 8, borderRadius: 4, backgroundColor: colors.surfaceMuted, overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4, backgroundColor: colors.primary },
+  total: { flexDirection: 'row', paddingTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
 });

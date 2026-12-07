@@ -6,9 +6,9 @@ import { AREAS } from '@/domain/location';
 import type { ReputationSummary } from '@/domain/reputation';
 import type { Capability, Profile, Review, Willingness } from '@/domain/types';
 import { Text } from '@/ui/components';
-import { colors, spacing } from '@/ui/theme';
+import { colors, radius, spacing } from '@/ui/theme';
 
-import { PersonAvatar, RatingInline, Stars } from './common';
+import { PersonAvatar, Stars } from './common';
 
 export const WILLINGNESS_META: Record<Willingness, { label: string; color: string; icon: keyof typeof Feather.glyphMap }> = {
   available: { label: 'Available for swaps', color: colors.primary, icon: 'check-circle' },
@@ -43,20 +43,26 @@ export function ProfileView({
   return (
     <View>
       <View style={styles.hero}>
-        <PersonAvatar person={person} size={96} />
-        <Text variant="title1" align="center">
-          {person.name}
-        </Text>
-        <Text variant="callout" color="textSecondary" align="center">
-          {person.tagline}
-        </Text>
-        <View style={styles.heroMeta}>
-          <RatingInline rep={rep} />
-          <Text variant="caption" color="textSecondary">
-            · {AREAS[person.area].label}
+        <PersonAvatar person={person} size={128} />
+        <View style={{ alignItems: 'center', gap: 4, marginTop: spacing.sm }}>
+          <Text variant="display" align="center">
+            {person.name}
+          </Text>
+          <Text variant="body" color="textSecondary" align="center">
+            {person.tagline}
           </Text>
         </View>
-        {actions ? <View style={{ marginTop: spacing.md, alignSelf: 'stretch' }}>{actions}</View> : null}
+        <View style={styles.stats}>
+          <Stat
+            value={rep && !rep.isNew && rep.ratingAverage !== null ? `★ ${rep.ratingAverage.toFixed(1)}` : 'New'}
+            label={rep && !rep.isNew && rep.ratingAverage !== null ? `${rep.ratingCount} reviews` : 'member'}
+          />
+          <View style={styles.statDivider} />
+          <Stat value={`${rep?.completedSwaps ?? 0}`} label="swaps" />
+          <View style={styles.statDivider} />
+          <Stat value={AREAS[person.area].short} label="area" />
+        </View>
+        {actions ? <View style={{ marginTop: spacing.lg, alignSelf: 'stretch' }}>{actions}</View> : null}
       </View>
 
       <Section title="About">
@@ -126,27 +132,40 @@ export function ProfileView({
 
 export function CapabilityRow({ cap, trailing }: { cap: Capability; trailing?: ReactNode }) {
   const w = WILLINGNESS_META[cap.willingness];
+  const off = cap.willingness === 'unavailable';
   return (
     <View style={styles.capRow}>
+      <View style={[styles.capIcon, { backgroundColor: off ? colors.surfaceMuted : cap.willingness === 'available' ? colors.primarySoft : colors.partialSoft }]}>
+        <Feather name={w.icon} size={18} color={w.color} />
+      </View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text variant="bodyStrong" color={cap.willingness === 'unavailable' ? 'textTertiary' : 'text'}>
+        <Text variant="bodyStrong" color={off ? 'textTertiary' : 'text'}>
           {cap.label}
-          {cap.kind === 'resource' ? <Text variant="caption" color="textSecondary">{'  '}to lend</Text> : null}
+          {cap.kind === 'resource' ? <Text variant="callout" color="textSecondary">{'  ·  to lend'}</Text> : null}
+        </Text>
+        <Text variant="caption" style={{ color: w.color }}>
+          {w.label}
         </Text>
         {cap.description ? (
-          <Text variant="callout" color="textSecondary">
+          <Text variant="callout" color="textSecondary" numberOfLines={1}>
             {cap.description}
           </Text>
         ) : null}
       </View>
-      {trailing ?? (
-        <View style={styles.will}>
-          <Feather name={w.icon} size={14} color={w.color} />
-          <Text variant="caption" style={{ color: w.color }}>
-            {w.label}
-          </Text>
-        </View>
-      )}
+      {trailing}
+    </View>
+  );
+}
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return (
+    <View style={styles.stat}>
+      <Text variant="bodyStrong" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+        {value}
+      </Text>
+      <Text variant="caption" color="textSecondary">
+        {label}
+      </Text>
     </View>
   );
 }
@@ -177,12 +196,24 @@ function InfoRow({ icon, label }: { icon: keyof typeof Feather.glyphMap; label: 
 }
 
 const styles = StyleSheet.create({
-  hero: { alignItems: 'center', gap: spacing.xxs, paddingTop: spacing.md, paddingBottom: spacing.lg },
-  heroMeta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: spacing.xxs },
-  section: { paddingVertical: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, gap: spacing.sm },
+  hero: { alignItems: 'center', paddingTop: spacing.lg, paddingBottom: spacing.xl },
+  stats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'stretch',
+    marginTop: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  stat: { flex: 1, alignItems: 'center', gap: 2, paddingHorizontal: spacing.xs },
+  statDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: colors.border },
+  section: { paddingVertical: spacing.xl, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, gap: spacing.md },
   sectionHead: { flexDirection: 'row', alignItems: 'center' },
-  capRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingVertical: spacing.xs },
-  will: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  capRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xxs },
+  capIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   info: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 4 },
   review: { gap: 4, paddingVertical: spacing.xs },
   reviewHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },

@@ -21,6 +21,7 @@ export default function DevRun() {
       const s = useAppStore.getState;
       const target = ORDER.indexOf(to as (typeof ORDER)[number]);
       s().resetDemo();
+      if (to === 'home') return go(() => router.dismissTo('/'));
       const requestId = s().createRequest({
         need: 'Conversational English practice',
         offers: ['Beginner piano lessons'],

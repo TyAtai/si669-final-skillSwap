@@ -80,7 +80,7 @@ export default function MatchDetailScreen() {
       }
     >
       <View style={styles.hero}>
-        <PersonAvatar person={person} size={96} />
+        <PersonAvatar person={person} size={112} />
         <Text variant="title1" align="center">
           {person.name}
         </Text>
@@ -122,7 +122,7 @@ export default function MatchDetailScreen() {
         <Text variant="title3" style={styles.h}>
           A possible swap
         </Text>
-        <ExchangeSummary give={youGive} get={theyGive} />
+        <ExchangeSummary give={youGive} get={theyGive} getLabel={`${person.firstName} could give you`} giveLabel="You could give" />
         <Text variant="caption" color="textSecondary" style={{ marginTop: spacing.xs }}>
           {rec.classification === 'direct'
             ? 'A starting point. You two agree on the details in chat.'
@@ -178,11 +178,11 @@ function Fact({ icon, label }: { icon: keyof typeof Feather.glyphMap; label: str
 }
 
 const styles = StyleSheet.create({
-  hero: { alignItems: 'center', gap: spacing.xxs, paddingTop: spacing.sm, paddingBottom: spacing.lg },
+  hero: { alignItems: 'center', gap: spacing.xs, paddingTop: spacing.md, paddingBottom: spacing.xl },
   heroMeta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: spacing.xxs },
-  section: { paddingVertical: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  h: { marginBottom: spacing.sm },
-  reason: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' },
+  section: { paddingVertical: spacing.xl, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  h: { marginBottom: spacing.md },
+  reason: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', paddingVertical: 2 },
   facts: { flexDirection: 'row', gap: spacing.lg, flexWrap: 'wrap' },
   fact: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, backgroundColor: colors.surfaceMuted, borderRadius: radius.md, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
   inspect: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: spacing.md },

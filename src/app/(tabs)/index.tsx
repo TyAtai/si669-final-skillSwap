@@ -1,16 +1,16 @@
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { avatarImages } from '@/data/images';
 import { AREAS } from '@/domain/location';
 import type { ExchangeRequest } from '@/domain/types';
 import { PersonAvatar } from '@/features/common';
-import { MatchCard } from '@/features/MatchCard';
+import { MatchPreview } from '@/features/MatchCard';
 import { useAppStore } from '@/store/appStore';
-import { useData, useMe, useMyRequests, useOpportunities, useRecommendations, useReputations } from '@/store/selectors';
-import { AvatarStack, Card, IconButton, PressableScale, Screen, SectionHeader, Text } from '@/ui/components';
-import { colors, radius, spacing } from '@/ui/theme';
-import { avatarImages } from '@/data/images';
+import { useData, useMe, useMyRequests, useOpportunities, useRecommendations } from '@/store/selectors';
+import { AvatarStack, Button, Card, IconButton, PressableScale, Screen, Text } from '@/ui/components';
+import { colors, layout, radius, spacing } from '@/ui/theme';
 import { getGreeting } from '@/utils/time';
 
 export default function HomeScreen() {
@@ -19,140 +19,139 @@ export default function HomeScreen() {
   const latest = requests[0];
 
   return (
-    <Screen>
+    <Screen bottomInset={spacing.xxxl}>
       <View style={styles.header}>
-        <View style={{ flex: 1 }}>
-          <Text variant="callout" color="textSecondary">
-            {getGreeting(new Date().getHours())}
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="title3" color="textSecondary" style={{ fontFamily: 'Inter_500Medium' }}>
+            {getGreeting(new Date().getHours())},
           </Text>
-          <Text variant="title1">{me.firstName}</Text>
+          <Text variant="display">{me.firstName}</Text>
+          <View style={styles.area}>
+            <Feather name="map-pin" size={14} color={colors.textSecondary} />
+            <Text variant="callout" color="textSecondary">
+              {AREAS[me.area].label}
+            </Text>
+          </View>
         </View>
         <PressableScale onPress={() => router.navigate('/profile')} accessibilityRole="button" accessibilityLabel="Your profile">
-          <PersonAvatar person={me} size={44} />
+          <PersonAvatar person={me} size={60} />
         </PressableScale>
       </View>
 
-      <PressableScale
-        onPress={() => router.push('/request/new')}
-        accessibilityRole="button"
-        accessibilityLabel="Create a request. What do you need help with?"
-        style={styles.ask}
-      >
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text variant="title3" style={{ color: colors.onPrimary }}>
-            What do you need help with?
-          </Text>
-          <Text variant="callout" style={{ color: 'rgba(255,255,255,0.85)' }}>
-            Tell us what you need and what you can offer. We’ll find people who fit both sides.
-          </Text>
-        </View>
-        <View style={styles.askIcon}>
-          <Feather name="plus" size={24} color={colors.primary} />
-        </View>
-      </PressableScale>
+      <View style={styles.hero}>
+        <Text variant="title2">What do you need help with?</Text>
+        <Text variant="body" color="textSecondary">
+          We’ll find people who want what you can offer.
+        </Text>
+        <Button label="Start a request" icon="plus" size="lg" onPress={() => router.push('/request/new')} style={{ marginTop: spacing.sm }} />
+      </View>
 
       <LearningBanner />
 
       {requests.length > 0 ? (
-        <View style={styles.section}>
-          <SectionHeader title="Your requests" />
-          <View style={{ gap: spacing.sm }}>
-            {requests.map((r) => (
-              <RequestRow key={r.id} request={r} />
+        <Section title="Your requests">
+          <Card padded={false}>
+            {requests.map((r, i) => (
+              <RequestRow key={r.id} request={r} first={i === 0} />
             ))}
-          </View>
-        </View>
+          </Card>
+        </Section>
       ) : null}
 
       {latest ? <TopMatches request={latest} /> : null}
 
       <SkillsInDemand />
-
-      <Text variant="caption" color="textTertiary" align="center" style={{ marginTop: spacing.xl }}>
-        {AREAS[me.area].label} · Ann Arbor
-      </Text>
     </Screen>
   );
 }
 
-function RequestRow({ request }: { request: ExchangeRequest }) {
+function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <View style={styles.sectionHead}>
+        <Text variant="title2" accessibilityRole="header" style={{ flex: 1 }}>
+          {title}
+        </Text>
+        {action}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+function RequestRow({ request, first }: { request: ExchangeRequest; first: boolean }) {
   const run = useRecommendations(request.id);
   const data = useData();
   const results = run?.results ?? [];
   return (
-    <Card onPress={() => router.push({ pathname: '/request/[id]', params: { id: request.id } })} style={{ gap: spacing.sm }}>
-      <View style={{ gap: 2 }}>
-        <Text variant="caption" color="textSecondary">
-          You need
-        </Text>
-        <Text variant="bodyStrong" numberOfLines={2}>
+    <PressableScale
+      onPress={() => router.push({ pathname: '/request/[id]', params: { id: request.id } })}
+      accessibilityRole="button"
+      accessibilityLabel={`${request.need}, ${results.length} matches`}
+      style={[styles.requestRow, !first && styles.divider]}
+      pressedStyle={{ transform: [], backgroundColor: colors.surfacePressed }}
+    >
+      <View style={{ flex: 1, gap: spacing.xs }}>
+        <Text variant="bodyStrong" numberOfLines={1}>
           {request.need}
         </Text>
+        <View style={styles.requestMeta}>
+          {results.length > 0 ? (
+            <AvatarStack
+              size={26}
+              people={results.slice(0, 3).map((r) => {
+                const p = data.profiles[r.candidateId]!;
+                return { name: p.name, source: p.avatarKey ? avatarImages[p.avatarKey] : undefined };
+              })}
+            />
+          ) : null}
+          <Text variant="callout" color={results.length ? 'primary' : 'textSecondary'} style={{ fontFamily: 'Inter_600SemiBold' }}>
+            {results.length === 0 ? 'No matches yet' : `${results.length} ${results.length === 1 ? 'match' : 'matches'}`}
+          </Text>
+        </View>
       </View>
-      <Text variant="callout" color="textSecondary" numberOfLines={1}>
-        In return: {request.offers.join(', ')}
-      </Text>
-      <View style={styles.requestFooter}>
-        {results.length > 0 ? (
-          <AvatarStack
-            size={28}
-            people={results.slice(0, 4).map((r) => {
-              const p = data.profiles[r.candidateId]!;
-              return { name: p.name, source: p.avatarKey ? avatarImages[p.avatarKey] : undefined };
-            })}
-          />
-        ) : null}
-        <Text variant="calloutStrong" color="primary" style={{ flex: 1 }}>
-          {results.length === 0 ? 'No matches yet' : `${results.length} ${results.length === 1 ? 'match' : 'matches'}`}
-        </Text>
-        <Feather name="chevron-right" size={20} color={colors.textTertiary} />
-      </View>
-    </Card>
+      <Feather name="chevron-right" size={20} color={colors.textTertiary} />
+    </PressableScale>
   );
 }
 
 function TopMatches({ request }: { request: ExchangeRequest }) {
   const run = useRecommendations(request.id);
   const data = useData();
-  const reps = useReputations();
-  const top = (run?.results ?? []).slice(0, 2);
+  const top = (run?.results ?? []).slice(0, 5);
   if (top.length === 0) return null;
   return (
-    <View style={styles.section}>
-      <SectionHeader
-        title="Recommended partners"
-        actionLabel="See all"
-        onAction={() => router.push({ pathname: '/request/[id]', params: { id: request.id } })}
-      />
-      <Text variant="callout" color="textSecondary" style={{ marginBottom: spacing.sm }} numberOfLines={1}>
-        For “{request.need}”
-      </Text>
-      <View style={{ gap: spacing.sm }}>
+    <Section
+      title="Recommended for you"
+      action={<Button label="See all" variant="ghost" size="sm" onPress={() => router.push({ pathname: '/request/[id]', params: { id: request.id } })} />}
+    >
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={216 + spacing.sm}
+        decelerationRate="fast"
+        style={{ marginHorizontal: -layout.screenGutter }}
+        contentContainerStyle={{ paddingHorizontal: layout.screenGutter, gap: spacing.sm, paddingBottom: spacing.xxs }}
+      >
         {top.map((rec) => (
-          <MatchCard
+          <MatchPreview
             key={rec.candidateId}
             rec={rec}
             person={data.profiles[rec.candidateId]!}
-            rep={reps[rec.candidateId]}
             onPress={() => router.push({ pathname: '/match/[requestId]/[userId]', params: { requestId: request.id, userId: rec.candidateId } })}
           />
         ))}
-      </View>
-    </View>
+      </ScrollView>
+    </Section>
   );
 }
 
 function SkillsInDemand() {
   const opps = useOpportunities().slice(0, 4);
   const data = useData();
-  const learned = useAppStore((s) => s.data.lastLearning);
   if (opps.length === 0) return null;
   return (
-    <View style={styles.section}>
-      <SectionHeader title="People who could use your skills" />
-      <Text variant="callout" color="textSecondary" style={{ marginBottom: spacing.sm }}>
-        Open requests your profile could help with{learned ? ', ranked with what you’ve enjoyed lately' : ''}.
-      </Text>
+    <Section title="People who could use your skills">
       <Card padded={false}>
         {opps.map((o, i) => {
           const p = data.profiles[o.candidateId]!;
@@ -162,25 +161,25 @@ function SkillsInDemand() {
               onPress={() => router.push({ pathname: '/user/[id]', params: { id: p.id } })}
               accessibilityRole="button"
               accessibilityLabel={`${p.name} needs ${o.need}`}
-              style={[styles.oppRow, i > 0 && styles.oppDivider]}
-              pressedStyle={{ transform: [] }}
+              style={[styles.oppRow, i > 0 && styles.divider]}
+              pressedStyle={{ transform: [], backgroundColor: colors.surfacePressed }}
             >
-              <PersonAvatar person={p} size={44} />
-              <View style={{ flex: 1, gap: 2 }}>
+              <PersonAvatar person={p} size={52} />
+              <View style={{ flex: 1, gap: 3 }}>
                 <Text variant="bodyStrong">{p.firstName}</Text>
-                <Text variant="callout" numberOfLines={2}>
+                <Text variant="callout" color="textSecondary" numberOfLines={2}>
                   {o.need}
                 </Text>
-                <Text variant="caption" color="textSecondary">
-                  Your {o.yourSkill.toLowerCase()}
-                  {o.willingness === 'ask_first' ? ' (ask first)' : ''} · {o.proximityLabel}
+                <Text variant="caption" color="primary">
+                  Matches your {o.yourSkill}
+                  {o.willingness === 'ask_first' ? ' · ask first' : ''}
                 </Text>
               </View>
             </PressableScale>
           );
         })}
       </Card>
-    </View>
+    </Section>
   );
 }
 
@@ -190,42 +189,50 @@ function LearningBanner() {
   const data = useData();
   if (!learning) return null;
   const partner = data.profiles[learning.partnerId];
-  const top = learning.preferenceChanges.slice(0, 2);
   const moved = learning.rankChanges.filter((r) => r.after < r.before).sort((a, b) => a.after - b.after)[0];
+  const top = learning.preferenceChanges[0];
   return (
-    <Card variant="outlined" style={styles.learning}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
-        <View style={styles.learningIcon}>
-          <Feather name="trending-up" size={18} color={colors.primary} />
-        </View>
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text variant="bodyStrong">Updated from your swap with {partner?.firstName}</Text>
-          <Text variant="callout" color="textSecondary">
-            {top.map((t) => t.label).join(' and ')} now count a little more when we rank suggestions.
-            {moved ? ` ${data.profiles[moved.candidateId]?.firstName} moved from #${moved.before} to #${moved.after} below.` : ''}
-          </Text>
-        </View>
-        <IconButton icon="x" accessibilityLabel="Dismiss" onPress={clear} color={colors.textSecondary} style={{ marginTop: -10, marginRight: -10 }} />
+    <View style={styles.learning}>
+      <View style={styles.learningIcon}>
+        <Feather name="trending-up" size={18} color={colors.primary} />
       </View>
-    </Card>
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text variant="bodyStrong">Learned from your swap with {partner?.firstName}</Text>
+        <Text variant="callout" color="textSecondary">
+          {top ? `${top.label} now counts a little more.` : ''}
+          {moved ? ` ${data.profiles[moved.candidateId]?.firstName} moved from #${moved.before} to #${moved.after} below.` : ''}
+        </Text>
+      </View>
+      <IconButton icon="x" accessibilityLabel="Dismiss" onPress={clear} color={colors.textSecondary} style={{ marginTop: -10, marginRight: -10 }} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', paddingTop: spacing.md, paddingBottom: spacing.lg },
-  ask: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.primary,
+  header: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: spacing.lg, paddingBottom: spacing.xl },
+  area: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: spacing.xxs },
+  hero: {
+    backgroundColor: colors.primarySoft,
     borderRadius: radius.xl,
-    padding: spacing.lg,
+    padding: spacing.xl,
+    gap: spacing.xs,
   },
-  askIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  section: { marginTop: spacing.xl },
-  requestFooter: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  oppRow: { flexDirection: 'row', gap: spacing.sm, padding: spacing.md, alignItems: 'flex-start' },
-  oppDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  learning: { marginTop: spacing.md, borderColor: colors.primary, backgroundColor: colors.primarySoft },
-  learningIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  section: { marginTop: spacing.xxl },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
+  requestRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  requestMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  oppRow: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, alignItems: 'center' },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  learning: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    marginTop: spacing.lg,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  learningIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
 });

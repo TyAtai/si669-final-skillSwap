@@ -16,16 +16,18 @@ export function PersonAvatar({ person, size = 48 }: { person: Pick<Profile, 'nam
 export { CLASSIFICATION_META };
 
 /** Small, quiet classification label: colored glyph + text, no filled pill. */
-export function ClassificationLabel({ value, size = 'md' }: { value: MatchClassification; size?: 'sm' | 'md' }) {
+export function ClassificationLabel({ value, size = 'md', plural }: { value: MatchClassification; size?: 'md' | 'lg'; plural?: boolean }) {
   const meta = CLASSIFICATION_META[value];
   const t = tones[meta.tone];
+  const lg = size === 'lg';
+  const box = lg ? 32 : 22;
   return (
-    <View style={styles.cls} accessibilityLabel={meta.label}>
-      <View style={[styles.clsIcon, { backgroundColor: t.bg }]}>
-        <Feather name={meta.icon} size={size === 'sm' ? 11 : 12} color={t.fg} />
+    <View style={[styles.cls, lg && { gap: spacing.sm }]} accessibilityLabel={meta.label} accessibilityRole={lg ? 'header' : undefined}>
+      <View style={[styles.clsIcon, { width: box, height: box, borderRadius: box / 2, backgroundColor: t.bg }]}>
+        <Feather name={meta.icon} size={lg ? 16 : 12} color={t.fg} />
       </View>
-      <Text variant="caption" style={{ color: t.fg }}>
-        {meta.label}
+      <Text variant={lg ? 'title3' : 'calloutStrong'} style={{ color: lg ? colors.text : t.fg }}>
+        {plural ? meta.plural : meta.label}
       </Text>
     </View>
   );
@@ -60,33 +62,63 @@ export const SWAP_STATUS_META: Record<SwapStatus, { label: string; tone: keyof t
   cancelled: { label: 'Cancelled', tone: 'neutral' },
 };
 
-/** "You give / You get" two-line exchange summary used across cards. */
-export function ExchangeSummary({ give, get, giveLabel = 'You give', getLabel = 'You get' }: { give: string; get: string; giveLabel?: string; getLabel?: string }) {
+/**
+ * The two directions of an exchange as two clear rows: what you receive (green) and what you provide.
+ * `muted` marks a side that is unconfirmed (partial / exploratory matches).
+ */
+export function TradeRows({
+  receive,
+  provide,
+  receiveLabel = 'You receive',
+  provideLabel = 'You provide',
+  provideMuted,
+  size = 'md',
+}: {
+  receive: string;
+  provide: string;
+  receiveLabel?: string;
+  provideLabel?: string;
+  provideMuted?: boolean;
+  size?: 'md' | 'lg';
+}) {
+  const icon = size === 'lg' ? 36 : 32;
+  return (
+    <View style={{ gap: size === 'lg' ? spacing.md : spacing.sm }}>
+      <View style={styles.tradeRow}>
+        <View style={[styles.tradeIcon, { width: icon, height: icon, borderRadius: icon / 2, backgroundColor: colors.primarySoft }]}>
+          <Feather name="arrow-down-left" size={16} color={colors.primary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text variant="caption" color="textSecondary">
+            {receiveLabel}
+          </Text>
+          <Text variant={size === 'lg' ? 'bodyStrong' : 'calloutStrong'} numberOfLines={2}>
+            {receive}
+          </Text>
+        </View>
+      </View>
+      <View style={styles.tradeRow}>
+        <View style={[styles.tradeIcon, { width: icon, height: icon, borderRadius: icon / 2, backgroundColor: colors.surfaceMuted }]}>
+          <Feather name="arrow-up-right" size={16} color={colors.textSecondary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text variant="caption" color="textSecondary">
+            {provideLabel}
+          </Text>
+          <Text variant={size === 'lg' ? 'bodyStrong' : 'calloutStrong'} numberOfLines={2} color={provideMuted ? 'textSecondary' : 'text'}>
+            {provide}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** Exchange summary on a detail screen (swap, match). */
+export function ExchangeSummary({ give, get, giveLabel = 'You provide', getLabel = 'You receive' }: { give: string; get: string; giveLabel?: string; getLabel?: string }) {
   return (
     <View style={styles.summary}>
-      <View style={styles.summaryRow}>
-        <Feather name="arrow-up-right" size={16} color={colors.textSecondary} style={styles.summaryIcon} />
-        <View style={{ flex: 1 }}>
-          <Text variant="caption" color="textSecondary">
-            {giveLabel}
-          </Text>
-          <Text variant="callout" numberOfLines={2}>
-            {give}
-          </Text>
-        </View>
-      </View>
-      <View style={styles.summaryDivider} />
-      <View style={styles.summaryRow}>
-        <Feather name="arrow-down-left" size={16} color={colors.primary} style={styles.summaryIcon} />
-        <View style={{ flex: 1 }}>
-          <Text variant="caption" color="textSecondary">
-            {getLabel}
-          </Text>
-          <Text variant="callout" numberOfLines={2}>
-            {get}
-          </Text>
-        </View>
-      </View>
+      <TradeRows receive={get} provide={give} receiveLabel={getLabel} provideLabel={giveLabel} size="lg" />
     </View>
   );
 }
@@ -113,9 +145,8 @@ const styles = StyleSheet.create({
   cls: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   clsIcon: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   rating: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  summary: { borderRadius: radius.md, backgroundColor: colors.surfaceMuted, paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
-  summaryRow: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.xs, alignItems: 'flex-start' },
-  summaryIcon: { marginTop: 2 },
-  summaryDivider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: 28 },
+  summary: { borderRadius: radius.lg, backgroundColor: colors.surface, padding: spacing.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  tradeRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
+  tradeIcon: { alignItems: 'center', justifyContent: 'center' },
   stars: { flexDirection: 'row' },
 });

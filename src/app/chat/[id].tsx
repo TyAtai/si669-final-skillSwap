@@ -58,7 +58,7 @@ export default function ChatScreen() {
           ),
         }}
       />
-      <ScrollView ref={scroll} contentContainerStyle={styles.list} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroll} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })} contentContainerStyle={styles.list} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
         <View style={styles.notice}>
           <Feather name="info" size={13} color={colors.textSecondary} />
           <Text variant="caption" color="textSecondary" style={{ flex: 1 }}>
@@ -96,14 +96,20 @@ export default function ChatScreen() {
           const mine = m.from === data.currentUserId;
           const swap = m.swapId ? data.swaps[m.swapId] : undefined;
           return (
-            <View key={m.id} style={{ alignItems: mine ? 'flex-end' : 'flex-start', gap: 6 }}>
-              <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
-                <Text variant="body" style={{ color: mine ? colors.onPrimary : colors.text }}>
+            <View key={m.id} style={{ alignItems: mine ? 'flex-end' : 'flex-start', gap: 6, marginVertical: swap && mine ? spacing.sm : 0 }}>
+              {swap && mine ? (
+                <Text variant="caption" color="textSecondary">
                   {m.text}
                 </Text>
-              </View>
+              ) : (
+                <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
+                  <Text variant="body" style={{ color: mine ? colors.onPrimary : colors.text }}>
+                    {m.text}
+                  </Text>
+                </View>
+              )}
               {swap && mine ? (
-                <View style={{ width: '88%' }}>
+                <View style={{ width: '90%' }}>
                   <SwapCard compact swap={swap} partner={partner} onPress={() => router.push({ pathname: '/swap/[id]', params: { id: swap.id } })} />
                 </View>
               ) : null}
@@ -164,7 +170,7 @@ export default function ChatScreen() {
 
 const styles = StyleSheet.create({
   headerTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  list: { padding: spacing.lg, gap: spacing.sm },
+  list: { padding: spacing.lg, gap: spacing.md },
   notice: {
     flexDirection: 'row',
     gap: 6,

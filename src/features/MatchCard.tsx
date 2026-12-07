@@ -1,32 +1,30 @@
-import { Feather } from '@expo/vector-icons';
 import { StyleSheet, View } from 'react-native';
 
 import { conceptPhrase } from '@/domain/matching/concepts';
 import type { ReputationSummary } from '@/domain/reputation';
 import type { Profile, Recommendation } from '@/domain/types';
 import { Card, Text } from '@/ui/components';
-import { colors, spacing } from '@/ui/theme';
+import { spacing } from '@/ui/theme';
 
-import { ClassificationLabel, PersonAvatar, RatingInline } from './common';
+import { ClassificationLabel, PersonAvatar, RatingInline, TradeRows } from './common';
 
 function capitalize(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 /** What each side brings, phrased from the evidence (never claims an unconfirmed offer). */
-export function matchTrade(rec: Recommendation): { theyGive: string; youGive: string } {
+export function matchTrade(rec: Recommendation): { theyGive: string; youGive: string; youGiveUnconfirmed: boolean } {
   const fwd = rec.evidence.find((e) => e.direction === 'forward')!;
   const rev = rec.evidence.find((e) => e.direction === 'reverse');
   const theyGive = capitalize(conceptPhrase(fwd.candidateConcept, fwd.candidateText));
-  let youGive: string;
-  if (!rev) youGive = 'Open — suggest something';
-  else {
-    const phrase = capitalize(conceptPhrase(rev.userConcept, rev.userText));
-    youGive = rec.classification === 'partial' ? `${phrase}?` : phrase;
-  }
-  return { theyGive, youGive };
+  if (!rev) return { theyGive, youGive: 'Open: suggest something', youGiveUnconfirmed: true };
+  const phrase = capitalize(conceptPhrase(rev.userConcept, rev.userText));
+  return rec.classification === 'partial'
+    ? { theyGive, youGive: `${phrase}, if they’re interested`, youGiveUnconfirmed: true }
+    : { theyGive, youGive: phrase, youGiveUnconfirmed: false };
 }
 
+/** Full-width recommendation card used in results lists. */
 export function MatchCard({
   rec,
   person,
@@ -40,47 +38,58 @@ export function MatchCard({
   rep?: ReputationSummary;
   onPress: () => void;
 }) {
-  const { theyGive, youGive } = matchTrade(rec);
+  const { theyGive, youGive, youGiveUnconfirmed } = matchTrade(rec);
   return (
     <Card onPress={onPress} accessibilityLabel={`${person.name}. ${rec.explanations[0] ?? ''}`} style={styles.card}>
       <View style={styles.header}>
-        <PersonAvatar person={person} size={52} />
-        <View style={{ flex: 1, gap: 2 }}>
+        <PersonAvatar person={person} size={60} />
+        <View style={{ flex: 1, gap: 3 }}>
           <Text variant="title3" numberOfLines={1}>
             {person.name}
           </Text>
-          <View style={styles.meta}>
-            <RatingInline rep={rep} />
-            <Text variant="caption" color="textSecondary">
-              · {rec.proximityLabel}
-            </Text>
-          </View>
+          <RatingInline rep={rep} />
         </View>
-        <Feather name="chevron-right" size={20} color={colors.textTertiary} />
       </View>
 
       {showClassification ? <ClassificationLabel value={rec.classification} /> : null}
 
-      <Text variant="callout" color="text" style={styles.reason}>
-        {rec.explanations[0]}
+      <Text variant="body" style={styles.reason}>
+        {/* Inside a "Direct matches" section the generic first line repeats the heading; use the specific one. */}
+        {!showClassification && rec.classification === 'direct' ? rec.explanations[1] ?? rec.explanations[0] : rec.explanations[0]}
       </Text>
 
-      <View style={styles.trade}>
-        <View style={styles.tradeCol}>
+      <TradeRows receive={theyGive} provide={youGive} provideMuted={youGiveUnconfirmed} />
+    </Card>
+  );
+}
+
+/** Compact, person-first preview for horizontal carousels on Home. */
+export function MatchPreview({ rec, person, onPress }: { rec: Recommendation; person: Profile; onPress: () => void }) {
+  const { theyGive, youGive, youGiveUnconfirmed } = matchTrade(rec);
+  return (
+    <Card onPress={onPress} accessibilityLabel={`${person.name}, ${rec.classification} match`} style={styles.preview}>
+      <PersonAvatar person={person} size={72} />
+      <View style={{ gap: 4 }}>
+        <Text variant="title3" numberOfLines={1}>
+          {person.firstName}
+        </Text>
+        <ClassificationLabel value={rec.classification} />
+      </View>
+      <View style={{ gap: spacing.sm, marginTop: spacing.xxs }}>
+        <View>
           <Text variant="caption" color="textSecondary">
-            {person.firstName} offers
+            Offers
           </Text>
           <Text variant="calloutStrong" numberOfLines={2}>
             {theyGive}
           </Text>
         </View>
-        <View style={styles.tradeDivider} />
-        <View style={styles.tradeCol}>
+        <View>
           <Text variant="caption" color="textSecondary">
-            You could offer
+            Could use
           </Text>
-          <Text variant="calloutStrong" numberOfLines={2} color={rec.classification === 'exploratory' ? 'textSecondary' : 'text'}>
-            {youGive}
+          <Text variant="calloutStrong" numberOfLines={2} color={youGiveUnconfirmed ? 'textSecondary' : 'text'}>
+            {youGiveUnconfirmed && !rec.evidence.some((e) => e.direction === 'reverse') ? 'Open to offers' : youGive.replace(', if they’re interested', '?')}
           </Text>
         </View>
       </View>
@@ -89,11 +98,8 @@ export function MatchCard({
 }
 
 const styles = StyleSheet.create({
-  card: { gap: spacing.sm },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
-  reason: { lineHeight: 21 },
-  trade: { flexDirection: 'row', paddingTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  tradeCol: { flex: 1, gap: 2 },
-  tradeDivider: { width: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginHorizontal: spacing.sm },
+  card: { gap: spacing.md, padding: spacing.lg },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  reason: { lineHeight: 23 },
+  preview: { width: 216, gap: spacing.sm, padding: spacing.lg },
 });

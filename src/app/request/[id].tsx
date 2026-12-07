@@ -3,7 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { CLASSIFICATION_ORDER } from '@/domain/recommend';
-import { CLASSIFICATION_META } from '@/features/common';
+import { CLASSIFICATION_META, ClassificationLabel } from '@/features/common';
 import { MatchCard } from '@/features/MatchCard';
 import { useData, useRecommendations, useReputations } from '@/store/selectors';
 import { Button, EmptyState, PressableScale, Screen, Text } from '@/ui/components';
@@ -34,13 +34,13 @@ export default function RequestMatchesScreen() {
       />
 
       <View style={styles.summary}>
-        <Text variant="caption" color="textSecondary">
-          You need
+        <Text variant="title1">{request.need}</Text>
+        <Text variant="body" color="textSecondary">
+          In return: {request.offers.join(' or ').toLowerCase()}
+          {request.openToAlternatives ? ', or another skill on your profile' : ''}
         </Text>
-        <Text variant="title2">{request.need}</Text>
-        <Text variant="callout" color="textSecondary" style={{ marginTop: spacing.xs }}>
-          You offer {request.offers.join(' or ').toLowerCase()} · {FORMAT_LABEL[request.format]}
-          {request.openToAlternatives ? ' · Open to other offers' : ''}
+        <Text variant="callout" color="textTertiary">
+          {run.results.length} {run.results.length === 1 ? 'person' : 'people'} · {FORMAT_LABEL[request.format]}
         </Text>
       </View>
 
@@ -59,13 +59,11 @@ export default function RequestMatchesScreen() {
           const meta = CLASSIFICATION_META[cls];
           return (
             <View key={cls} style={styles.group}>
-              <Text variant="title3" accessibilityRole="header">
-                {group.length > 1 ? meta.plural : meta.label}
-              </Text>
-              <Text variant="callout" color="textSecondary" style={{ marginBottom: spacing.sm }}>
+              <ClassificationLabel value={cls} size="lg" plural={group.length > 1} />
+              <Text variant="callout" color="textSecondary" style={styles.help}>
                 {meta.help}
               </Text>
-              <View style={{ gap: spacing.sm }}>
+              <View style={{ gap: spacing.md }}>
                 {group.map((rec) => (
                   <MatchCard
                     key={rec.candidateId}
@@ -103,8 +101,9 @@ export default function RequestMatchesScreen() {
 }
 
 const styles = StyleSheet.create({
-  summary: { paddingBottom: spacing.lg, marginBottom: spacing.xs, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  group: { marginTop: spacing.lg },
+  summary: { gap: spacing.xs, paddingTop: spacing.sm, paddingBottom: spacing.xs },
+  group: { marginTop: spacing.xxl },
+  help: { marginTop: spacing.xs, marginBottom: spacing.md, marginLeft: 40 },
   filtered: {
     flexDirection: 'row',
     alignItems: 'center',
