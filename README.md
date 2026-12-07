@@ -15,7 +15,8 @@ The previous time-credit implementation is preserved on the git branch `legacy/t
 ## Run it
 
 ```bash
-npm install            # or reuse node_modules
+git clone https://github.com/TyAtai/si669-final-skillSwap.git && cd si669-final-skillSwap
+npm install
 npx expo start         # press i for the iOS simulator (Expo Go, SDK 58)
 npm test               # 82 Jest tests (engine, lifecycle, golden path)
 npx tsc --noEmit && npx expo lint
@@ -28,7 +29,7 @@ Everything runs offline with local seeded data persisted in AsyncStorage. There 
 Start from a clean state: **Profile → Demo & diagnostics → Reset to seeded state**.
 
 1. **Home.** Jordan (North Campus) has piano and Python *available*, photography *ask first*, and computer troubleshooting *available*.
-2. Tap **What do you need help with?**
+2. In the green “What do you need help with?” box, tap **Start a request**.
    Need: `Conversational English practice` · Offer: tap the **Piano** chip (fills “Beginner piano lessons”) ·
    keep **Open to other offers** on → **Find matches**.
 3. Matches, computed live by the engine:
@@ -38,7 +39,7 @@ Start from a clean state: **Profile → Demo & diagnostics → Reset to seeded s
    - **Exploratory:** Daniel (English practice, open to offers, wants nothing specific yet).
    - “N people nearby weren’t a fit” shows who was filtered out and why: Lucía (Spanish), Hana (essay proofreading),
      Marcus (4.9★ but moves pianos), Ethan (skill unavailable), Ben (needs a ride, not open to alternatives).
-4. Open **Alex** to see the evidence-based reasons. “How this was calculated” shows F, R, C, the factors and the evidence.
+4. Open **Alex** to see the evidence-based reasons. Scroll down to **How this was calculated** for both directions, the exchange fit, the weighted ranking factors and the evidence.
 5. **Message Alex.** Send any message; Alex’s *simulated* reply suggests Python help for English practice.
 6. **Propose a swap.** The form is pre-filled with *Python help ⇄ Conversational English practice*. Pick Shapiro
    Library / Thursday evenings → **Send proposal**. Alex accepts automatically (simulated).
@@ -47,7 +48,9 @@ Start from a clean state: **Profile → Demo & diagnostics → Reset to seeded s
    **Noah moves from #2 to #1** in “People who could use your skills” (recomputed, not scripted).
 9. **Home** shows the update banner and the re-ranked list. **Profile → What SkillSwap has learned** shows the weights.
 
-Rehearsal shortcut (dev only): open `exp://127.0.0.1:8081/--/dev/run?to=matches|alex|chat|agreed|completed|review|learned`
+Before/after screenshots of the final UI pass are in `docs/screenshots/`.
+
+Rehearsal shortcut (dev only): open `exp://127.0.0.1:8081/--/dev/run?to=home|matches|alex|chat|agreed|completed|review|learned`
 in the simulator. It replays the steps through the real store actions.
 
 ## What’s real vs simulated
